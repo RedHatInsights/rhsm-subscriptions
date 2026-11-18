@@ -32,10 +32,15 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.kessel.KesselAuthorizationClient;
+import com.redhat.swatch.kessel.KesselClientConfig;
+import com.redhat.swatch.kessel.KesselMetricsRecorder;
+import com.redhat.swatch.kessel.SwatchKesselApi;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,22 +58,37 @@ class KesselAuthorizationServiceTest {
 
   KesselAuthorizationService service;
   RhIdentityPrincipalFactory identityFactory;
+  ConcurrentHashMap<String, String> workspaceIds;
 
   @Mock KesselInventoryServiceBlockingStub stub;
-  @Mock KesselProperties kesselProperties;
 
   @BeforeEach
   void setup() {
-    lenient().when(kesselProperties.timeoutMs()).thenReturn(5000L);
     lenient().when(stub.withDeadlineAfter(anyLong(), any(TimeUnit.class))).thenReturn(stub);
 
-    service = new KesselAuthorizationService();
-    service.setStub(stub);
-    service.properties = kesselProperties;
-    service.setWorkspaceId("org123", "test-workspace-id");
+    workspaceIds = new ConcurrentHashMap<>();
+    workspaceIds.put("org123", "test-workspace-id");
+    var client = testClient();
+    client.setStub(stub);
+    service = new KesselAuthorizationService(client);
 
     identityFactory = new RhIdentityPrincipalFactory();
     identityFactory.mapper = new ObjectMapper();
+  }
+
+  private SwatchKesselApi testClient() {
+    return new SwatchKesselApi(
+        KesselClientConfig.builder()
+            .name("kessel")
+            .uri("localhost:9000")
+            .authenticated(false)
+            .readTimeout(Duration.ofSeconds(5))
+            .insecure(true)
+            .timeoutMs(5000)
+            .build(),
+        workspaceIds::get,
+        KesselMetricsRecorder.NOOP,
+        null);
   }
 
   private RhIdentityPrincipal principalFromJson(String json) {
@@ -201,7 +221,7 @@ class KesselAuthorizationServiceTest {
 
   @Test
   void checkAccessUsesDifferentWorkspacePerOrg() {
-    service.setWorkspaceId("org456", "other-workspace-id");
+    workspaceIds.put("org456", "other-workspace-id");
 
     when(stub.check(any(CheckRequest.class)))
         .thenReturn(CheckResponse.newBuilder().setAllowed(Allowed.ALLOWED_TRUE).build());

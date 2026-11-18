@@ -46,6 +46,11 @@
 
   <dependencies>
     <dependency>
+      <groupId>com.redhat.swatch.clients</groupId>
+      <artifactId>base-client</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
       <groupId>org.project-kessel</groupId>
       <artifactId>kessel-sdk</artifactId>
     </dependency>

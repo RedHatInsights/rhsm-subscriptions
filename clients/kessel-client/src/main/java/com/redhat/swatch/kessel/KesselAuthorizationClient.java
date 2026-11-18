@@ -82,7 +82,7 @@ public class KesselAuthorizationClient {
   private static final String METRICS_FAILURE_RETRIES_EXHAUSTED =
       "result_failure_retries_exhausted";
 
-  private final KesselConfig config;
+  private final KesselClientConfig config;
   private final WorkspaceResolver workspaceResolver;
   private final KesselMetricsRecorder metricsRecorder;
   private final OAuth2ClientCredentials oauth2Credentials;
@@ -92,13 +92,13 @@ public class KesselAuthorizationClient {
   /**
    * Primary constructor with full configuration including OAuth2 credentials.
    *
-   * @param config Kessel configuration
+   * @param config Kessel client configuration
    * @param workspaceResolver Resolves organization IDs to Kessel workspace IDs
    * @param metricsRecorder Metrics recorder (null defaults to NOOP)
    * @param oauth2Credentials OAuth2 credentials for gRPC authentication (null uses TLS only)
    */
   public KesselAuthorizationClient(
-      KesselConfig config,
+      KesselClientConfig config,
       WorkspaceResolver workspaceResolver,
       KesselMetricsRecorder metricsRecorder,
       OAuth2ClientCredentials oauth2Credentials) {
@@ -112,12 +112,12 @@ public class KesselAuthorizationClient {
   /**
    * Constructor without OAuth2 credentials (uses TLS only).
    *
-   * @param config Kessel configuration
+   * @param config Kessel client configuration
    * @param workspaceResolver Resolves organization IDs to Kessel workspace IDs
    * @param metricsRecorder Metrics recorder
    */
   public KesselAuthorizationClient(
-      KesselConfig config,
+      KesselClientConfig config,
       WorkspaceResolver workspaceResolver,
       KesselMetricsRecorder metricsRecorder) {
     this(config, workspaceResolver, metricsRecorder, null);
@@ -126,10 +126,10 @@ public class KesselAuthorizationClient {
   /**
    * Constructor with minimal configuration (NOOP metrics, TLS only).
    *
-   * @param config Kessel configuration
+   * @param config Kessel client configuration
    * @param workspaceResolver Resolves organization IDs to Kessel workspace IDs
    */
-  public KesselAuthorizationClient(KesselConfig config, WorkspaceResolver workspaceResolver) {
+  public KesselAuthorizationClient(KesselClientConfig config, WorkspaceResolver workspaceResolver) {
     this(config, workspaceResolver, KesselMetricsRecorder.NOOP);
   }
 
@@ -148,10 +148,10 @@ public class KesselAuthorizationClient {
     }
     ManagedChannel oldChannel = this.channel;
 
-    ClientBuilder clientBuilder = new ClientBuilder(config.endpoint());
+    ClientBuilder clientBuilder = new ClientBuilder(config.getUri());
     Pair<KesselInventoryServiceBlockingStub, ManagedChannel> clientAndChannel;
 
-    if (config.insecure()) {
+    if (config.isInsecure()) {
       log.warn(
           "Initializing insecure client for Kessel: OAuth2 authentication and TLS verification"
               + " will be disabled");
@@ -172,9 +172,7 @@ public class KesselAuthorizationClient {
     recordChannelInitMetric(reason);
 
     log.info(
-        "Kessel authorization client initialized: endpoint={} reason={}",
-        config.endpoint(),
-        reason);
+        "Kessel authorization client initialized: endpoint={} reason={}", config.getUri(), reason);
 
     if (oldChannel != null) {
       oldChannel.shutdown();
@@ -251,7 +249,9 @@ public class KesselAuthorizationClient {
       ManagedChannel attemptChannel = this.channel;
       try {
         CheckResponse response =
-            getClient().withDeadlineAfter(config.timeoutMs(), TimeUnit.MILLISECONDS).check(request);
+            getClient()
+                .withDeadlineAfter(config.getTimeoutMs(), TimeUnit.MILLISECONDS)
+                .check(request);
         boolean isAllowed = response.getAllowed() == Allowed.ALLOWED_TRUE;
 
         recordCheckMetric(true, METRICS_SUCCESS);

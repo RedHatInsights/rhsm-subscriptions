@@ -38,6 +38,7 @@ import io.grpc.ManagedChannel;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.lang.reflect.Field;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,26 +56,11 @@ import org.project_kessel.api.inventory.v1beta2.KesselInventoryServiceGrpc.Kesse
 class KesselAuthorizationClientTest {
 
   private static final String ORG_ID = "org123";
+  private static final String ENDPOINT = "localhost:9000";
+  private static final boolean INSECURE = true;
+  private static final long TIMEOUT_MS = 5000;
 
   KesselAuthorizationClient client;
-
-  KesselConfig config =
-      new KesselConfig() {
-        @Override
-        public String endpoint() {
-          return "localhost:9000";
-        }
-
-        @Override
-        public boolean insecure() {
-          return true;
-        }
-
-        @Override
-        public long timeoutMs() {
-          return 5000;
-        }
-      };
 
   @Mock KesselInventoryServiceBlockingStub stub;
   @Mock ManagedChannel channel;
@@ -84,16 +70,9 @@ class KesselAuthorizationClientTest {
     lenient().when(stub.withDeadlineAfter(anyLong(), any(TimeUnit.class))).thenReturn(stub);
     lenient().when(channel.getState(false)).thenReturn(ConnectivityState.READY);
 
-    client = new KesselAuthorizationClient(config, orgId -> "default");
+    client = newClient(orgId -> "default");
     client.setStub(stub);
     setChannel(client, channel);
-  }
-
-  private void setChannel(KesselAuthorizationClient targetClient, ManagedChannel ch)
-      throws Exception {
-    Field channelField = KesselAuthorizationClient.class.getDeclaredField("channel");
-    channelField.setAccessible(true);
-    channelField.set(targetClient, ch);
   }
 
   // --- Permission mapping tests ---
@@ -143,7 +122,7 @@ class KesselAuthorizationClientTest {
 
   @Test
   void checkAccessReturnsFalseWhenStubIsNull() {
-    var uninitializedClient = new KesselAuthorizationClient(config, orgId -> "default");
+    var uninitializedClient = newClient(orgId -> "default");
     assertFalse(uninitializedClient.checkAccess("user123", "subscriptions:reports:read", ORG_ID));
   }
 
@@ -168,7 +147,7 @@ class KesselAuthorizationClientTest {
 
   @Test
   void checkAccessUsesWorkspaceFromResolver() {
-    var customClient = new KesselAuthorizationClient(config, orgId -> "workspace-" + orgId);
+    var customClient = newClient(orgId -> "workspace-" + orgId);
     customClient.setStub(stub);
     try {
       setChannel(customClient, channel);
@@ -290,7 +269,7 @@ class KesselAuthorizationClientTest {
   @Test
   void permissionDeniedRecordsCallerNotAuthorizedExactlyOnce() throws Exception {
     var mockRecorder = mock(KesselMetricsRecorder.class);
-    var clientWithMetrics = new KesselAuthorizationClient(config, orgId -> "default", mockRecorder);
+    var clientWithMetrics = newClient(orgId -> "default", mockRecorder);
     clientWithMetrics.setStub(stub);
     setChannel(clientWithMetrics, channel);
 
@@ -306,7 +285,7 @@ class KesselAuthorizationClientTest {
   @Test
   void userPermissionGrantedRecordsMetric() throws Exception {
     var mockRecorder = mock(KesselMetricsRecorder.class);
-    var clientWithMetrics = new KesselAuthorizationClient(config, orgId -> "default", mockRecorder);
+    var clientWithMetrics = newClient(orgId -> "default", mockRecorder);
     clientWithMetrics.setStub(stub);
     setChannel(clientWithMetrics, channel);
 
@@ -322,7 +301,7 @@ class KesselAuthorizationClientTest {
   @Test
   void userPermissionDeniedRecordsMetric() throws Exception {
     var mockRecorder = mock(KesselMetricsRecorder.class);
-    var clientWithMetrics = new KesselAuthorizationClient(config, orgId -> "default", mockRecorder);
+    var clientWithMetrics = newClient(orgId -> "default", mockRecorder);
     clientWithMetrics.setStub(stub);
     setChannel(clientWithMetrics, channel);
 
@@ -342,7 +321,7 @@ class KesselAuthorizationClientTest {
         .when(mockRecorder)
         .recordUserPermissionGranted();
 
-    var clientWithMetrics = new KesselAuthorizationClient(config, orgId -> "default", mockRecorder);
+    var clientWithMetrics = newClient(orgId -> "default", mockRecorder);
     clientWithMetrics.setStub(stub);
     setChannel(clientWithMetrics, channel);
 
@@ -360,7 +339,7 @@ class KesselAuthorizationClientTest {
         .when(mockRecorder)
         .recordUserPermissionDenied();
 
-    var clientWithMetrics = new KesselAuthorizationClient(config, orgId -> "default", mockRecorder);
+    var clientWithMetrics = newClient(orgId -> "default", mockRecorder);
     clientWithMetrics.setStub(stub);
     setChannel(clientWithMetrics, channel);
 
@@ -378,7 +357,7 @@ class KesselAuthorizationClientTest {
         .when(mockRecorder)
         .recordCallerNotAuthorized();
 
-    var clientWithMetrics = new KesselAuthorizationClient(config, orgId -> "default", mockRecorder);
+    var clientWithMetrics = newClient(orgId -> "default", mockRecorder);
     clientWithMetrics.setStub(stub);
     setChannel(clientWithMetrics, channel);
 
@@ -387,5 +366,32 @@ class KesselAuthorizationClientTest {
 
     // Should still return false even though metrics recording failed
     assertFalse(clientWithMetrics.checkAccess("user123", "subscriptions:reports:read", ORG_ID));
+  }
+
+  private static KesselAuthorizationClient newClient(WorkspaceResolver workspaceResolver) {
+    return new KesselAuthorizationClient(kesselConfig(), workspaceResolver);
+  }
+
+  private static KesselAuthorizationClient newClient(
+      WorkspaceResolver workspaceResolver, KesselMetricsRecorder metricsRecorder) {
+    return new KesselAuthorizationClient(kesselConfig(), workspaceResolver, metricsRecorder);
+  }
+
+  private static KesselClientConfig kesselConfig() {
+    return KesselClientConfig.builder()
+        .name("kessel")
+        .uri(ENDPOINT)
+        .authenticated(false)
+        .readTimeout(Duration.ofMillis(TIMEOUT_MS))
+        .insecure(INSECURE)
+        .timeoutMs(TIMEOUT_MS)
+        .build();
+  }
+
+  private static void setChannel(KesselAuthorizationClient targetClient, ManagedChannel ch)
+      throws Exception {
+    Field channelField = KesselAuthorizationClient.class.getDeclaredField("channel");
+    channelField.setAccessible(true);
+    channelField.set(targetClient, ch);
   }
 }

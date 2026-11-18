@@ -20,19 +20,21 @@
  */
 package org.candlepin.subscriptions.security;
 
-import com.redhat.swatch.kessel.KesselAuthorizationClient;
+import com.redhat.swatch.kessel.KesselClientConfig;
 import com.redhat.swatch.kessel.KesselMetricsRecorder;
+import com.redhat.swatch.kessel.KesselWorkspaceResolver;
+import com.redhat.swatch.kessel.SwatchKesselApi;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import org.candlepin.subscriptions.rbac.KesselProperties;
 import org.project_kessel.api.auth.ClientConfigAuth;
 import org.project_kessel.api.auth.OAuth2AuthRequest;
 import org.project_kessel.api.auth.OAuth2ClientCredentials;
 import org.project_kessel.api.auth.OIDCDiscovery;
-import org.project_kessel.api.rbac.v2.FetchWorkspace;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,11 +43,27 @@ import org.springframework.context.annotation.Configuration;
 public class KesselConfiguration {
 
   private static final Logger log = LoggerFactory.getLogger(KesselConfiguration.class);
+  public static final String KESSEL_API_CLIENT = "kesselServiceClientConfig";
+  public static final String KESSEL_API_QUALIFIER = "kesselApiProperties";
 
-  @Bean
+  @Bean(name = KESSEL_API_QUALIFIER)
   @ConfigurationProperties(prefix = "rhsm-subscriptions.kessel")
   public KesselProperties kesselProperties() {
     return new KesselProperties();
+  }
+
+  @Bean(name = KESSEL_API_CLIENT)
+  KesselClientConfig kesselServiceConfig(
+      @Qualifier(KESSEL_API_QUALIFIER) KesselProperties properties,
+      Optional<OAuth2ClientCredentials> oauth2Credentials) {
+    return KesselClientConfig.builder()
+        .name("kessel")
+        .uri(properties.getEndpoint())
+        .authenticated(!properties.isInsecure() && oauth2Credentials.isPresent())
+        .readTimeout(Duration.ofMillis(properties.getTimeoutMs()))
+        .insecure(properties.isInsecure())
+        .timeoutMs(properties.getTimeoutMs())
+        .build();
   }
 
   /**
@@ -86,31 +104,16 @@ public class KesselConfiguration {
   }
 
   @Bean(initMethod = "init", destroyMethod = "shutdown")
-  public KesselAuthorizationClient kesselAuthorizationClient(
+  public SwatchKesselApi kesselAuthorizationClient(
       KesselProperties props,
       MeterRegistry meterRegistry,
+      @Qualifier(KESSEL_API_CLIENT) KesselClientConfig clientConfig,
       Optional<OAuth2ClientCredentials> oauth2Credentials) {
     var rbacAuth = oauth2Credentials.map(OAuth2AuthRequest::new).orElse(null);
-    var workspaceCache = new ConcurrentHashMap<String, String>();
     KesselMetricsRecorder metricsRecorder = new KesselMicrometerRecorder(meterRegistry);
-    return new KesselAuthorizationClient(
-        props,
-        orgId ->
-            workspaceCache.computeIfAbsent(
-                orgId,
-                id -> {
-                  try {
-                    var workspace =
-                        FetchWorkspace.fetchDefaultWorkspace(
-                            props.getRbacBaseEndpoint(), id, rbacAuth);
-                    log.info(
-                        "Fetched default workspace for orgId={}: id={}", id, workspace.getId());
-                    return workspace.getId();
-                  } catch (Exception e) {
-                    throw new RuntimeException(
-                        "Failed to fetch default workspace for orgId=" + id, e);
-                  }
-                }),
+    return new SwatchKesselApi(
+        clientConfig,
+        new KesselWorkspaceResolver(props.getRbacBaseEndpoint(), rbacAuth),
         metricsRecorder,
         oauth2Credentials.orElse(null));
   }

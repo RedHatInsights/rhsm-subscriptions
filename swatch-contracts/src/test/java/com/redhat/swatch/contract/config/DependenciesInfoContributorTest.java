@@ -79,4 +79,16 @@ class DependenciesInfoContributorTest {
     Map<String, Object> rbacInfo = (Map<String, Object>) section.get("rbac-service");
     assertEquals(rbacApiEndpoint, rbacInfo.get("uri"));
   }
+
+  @Test
+  void wiresKesselServiceAsClientInfoAndContributesDependenciesInfo() {
+    assertFalse(StreamSupport.stream(clients.spliterator(), false).toList().isEmpty());
+    assertTrue(
+        StreamSupport.stream(clients.spliterator(), false)
+            .anyMatch(client -> "kessel".equals(client.name())));
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> section = (Map<String, Object>) contributor.data();
+    assertTrue(section.containsKey("kessel"));
+  }
 }
