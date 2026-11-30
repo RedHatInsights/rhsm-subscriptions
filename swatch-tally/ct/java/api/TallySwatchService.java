@@ -370,12 +370,14 @@ public class TallySwatchService extends SwatchService {
 
   public Response getInstancesByProductWithHeaders(
       String productId, Map<String, String> requestHeaders) {
+    OffsetDateTime ending = OffsetDateTime.now();
+    OffsetDateTime beginning = ending.withDayOfMonth(1);
     return given()
         .headers(requestHeaders)
         .queryParams(
             Map.of(
-                "beginning", OffsetDateTime.now().minusDays(1).toString(),
-                "ending", OffsetDateTime.now().toString()))
+                "beginning", beginning.toString(),
+                "ending", ending.toString()))
         .get(API_PATH + "/instances/products/{productId}", productId)
         .then()
         .extract()

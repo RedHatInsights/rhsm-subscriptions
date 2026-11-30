@@ -122,7 +122,19 @@ Each test case exercises the same endpoint under both RBAC modes and asserts ide
 - **Expected Result**:
   - Identical 200 response under RBACv1 and RBACv2
 
-**rbac-parity-TC007 - ServiceAccount with no permissions is denied access**
+**rbac-parity-TC007 - ServiceAccount with reader permission is granted access**
+- **Description**: Verify that a ServiceAccount with `subscriptions:reports:read` can access all customer-facing endpoints under both modes.
+- **Setup**:
+  - Prepare x-rh-identity with type=ServiceAccount, client_id
+  - Configure RBAC/Kessel to grant `subscriptions:reports:read`
+- **Action**:
+  - GET E1, E2, E3, E4, E5 with the identity header (flag OFF, then flag ON)
+- **Verification**:
+  - HTTP 200 under both RBAC modes
+- **Expected Result**:
+  - Identical 200 response under RBACv1 and RBACv2
+
+**rbac-parity-TC008 - ServiceAccount with no permissions is denied access**
 - **Description**: Verify that a ServiceAccount with no subscriptions permissions is denied access under both modes.
 - **Setup**:
   - Prepare x-rh-identity with type=ServiceAccount, client_id
@@ -136,7 +148,7 @@ Each test case exercises the same endpoint under both RBAC modes and asserts ide
 
 ## Associate identity (bypasses RBAC)
 
-**rbac-parity-TC008 - Associate gets INTERNAL role, denied customer endpoints**
+**rbac-parity-TC009 - Associate gets INTERNAL role, denied customer endpoints**
 - **Description**: Verify that an Associate identity receives `ROLE_INTERNAL` (not SUBSCRIPTION_WATCH_ADMIN/READER) and is denied access to customer-facing endpoints. RBAC is never called for Associates on the Spring path.
 - **Setup**:
   - Prepare x-rh-identity with type=Associate, associate.email
@@ -149,7 +161,7 @@ Each test case exercises the same endpoint under both RBAC modes and asserts ide
 
 ## X509/Turnpike identity (bypasses RBAC)
 
-**rbac-parity-TC009 - X509 identity gets INTERNAL role, denied customer endpoints**
+**rbac-parity-TC010 - X509 identity gets INTERNAL role, denied customer endpoints**
 - **Description**: Verify that an X509 identity receives `ROLE_INTERNAL` and is denied access to customer-facing endpoints. RBAC is never called for X509 identities.
 - **Setup**:
   - Prepare x-rh-identity with type=X509
@@ -162,7 +174,7 @@ Each test case exercises the same endpoint under both RBAC modes and asserts ide
 
 ## Resilience
 
-**rbac-parity-TC010 - Kessel unavailable falls back to denial**
+**rbac-parity-TC011 - Kessel unavailable falls back to denial**
 - **Description**: Verify that when the Kessel service is unreachable and the flag is ON, the user is denied access (fail-closed behavior).
 - **Setup**:
   - Prepare x-rh-identity with type=User, org_id, user_id
@@ -177,7 +189,7 @@ Each test case exercises the same endpoint under both RBAC modes and asserts ide
 
 ## Export pipeline
 
-**rbac-parity-TC011 - Export with admin permission succeeds under both modes**
+**rbac-parity-TC012 - Export with admin permission succeeds under both modes**
 - **Description**: Verify that the instances data export pipeline grants access when the user has `subscriptions:*:*` under both modes.
 - **Setup**:
   - Prepare export request event with x-rh-identity containing type=User with admin permissions
@@ -189,7 +201,7 @@ Each test case exercises the same endpoint under both RBAC modes and asserts ide
 - **Expected Result**:
   - Identical export behavior under RBACv1 and RBACv2
 
-**rbac-parity-TC012 - Export with no permissions is denied under both modes**
+**rbac-parity-TC013 - Export with no permissions is denied under both modes**
 - **Description**: Verify that the instances data export pipeline denies access when the user has no subscriptions permissions under both modes.
 - **Setup**:
   - Prepare export request event with x-rh-identity containing type=User with no permissions

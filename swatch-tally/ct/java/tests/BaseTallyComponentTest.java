@@ -107,7 +107,7 @@ public class BaseTallyComponentTest {
   @BeforeEach
   void setUp() {
     orgId = RandomUtils.generateRandom();
-    rbacHelper = new RbacAccessTestHelper(unleash, wiremock, orgId);
+    rbacHelper = new RbacAccessTestHelper(wiremock, orgId);
     String identityHeader = SwatchUtils.createUserIdentityHeader(orgId);
     wiremock
         .forRbacAccessControl()
