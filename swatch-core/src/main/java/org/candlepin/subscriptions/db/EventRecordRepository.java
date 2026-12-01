@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.candlepin.subscriptions.db.model.EventKey;
 import org.candlepin.subscriptions.db.model.EventRecord;
@@ -155,16 +156,13 @@ public interface EventRecordRepository
    */
   default List<EventRecord> findConflictingEvents(Set<EventKey> keys) {
     List<EventRecord> found = new ArrayList<>();
-    // Partition the incoming keys to ensure we do not exceed the IN clause limit
-    // for Postgres.
-    for (List<EventKey> nextBatch : Iterables.partition(keys, Short.MAX_VALUE)) {
-      Set<String> matchingTuples =
-          nextBatch.stream()
-              .map(e ->
-                  String.format(
-                      "('%s', '%s', '%s')", e.getOrgId(), e.getInstanceId(), e.getTimestamp()))
-              .collect(Collectors.toSet());
-
+    // Large tuple IN expressions can exceed PostgreSQL's stack depth limit.
+    // A 4,096-key batch uses 12,288 bind parameters, below the parameter limit.
+    for (List<EventKey> nextBatch : Iterables.partition(keys, 4096)) {
+      String matchingTuples =
+          IntStream.range(0, nextBatch.size())
+              .mapToObj(i -> "(?%d, ?%d, ?%d)".formatted(3 * i + 1, 3 * i + 2, 3 * i + 3))
+              .collect(Collectors.joining(","));
       String query =
           String.format(
               """
@@ -173,8 +171,15 @@ public interface EventRecordRepository
               in (%s)
               order by record_date
               """,
-              String.join(",", matchingTuples));
-      found.addAll(getEntityManager().createNativeQuery(query, EventRecord.class).getResultList());
+              matchingTuples);
+      var nativeQuery = getEntityManager().createNativeQuery(query, EventRecord.class);
+      int parameter = 1;
+      for (EventKey key : nextBatch) {
+        nativeQuery.setParameter(parameter++, key.getOrgId());
+        nativeQuery.setParameter(parameter++, key.getInstanceId());
+        nativeQuery.setParameter(parameter++, key.getTimestamp());
+      }
+      found.addAll(nativeQuery.getResultList());
     }
     return found;
   }

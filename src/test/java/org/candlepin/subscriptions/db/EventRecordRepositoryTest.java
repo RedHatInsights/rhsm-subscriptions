@@ -20,6 +20,7 @@
  */
 package org.candlepin.subscriptions.db;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -29,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -249,7 +251,7 @@ class EventRecordRepositoryTest implements ExtendWithSwatchDatabase {
     // Not included due to org_id
     Event event4 = new Event();
     event4.setOrgId("org222");
-    event4.setInstanceId("instance3");
+    event4.setInstanceId("customer's instance");
     event4.setServiceType("RHEL System");
     event4.setTimestamp(OffsetDateTime.now(CLOCK));
     event4.setEventType("event-type");
@@ -269,6 +271,60 @@ class EventRecordRepositoryTest implements ExtendWithSwatchDatabase {
     List<EventRecord> match3 = repository.findConflictingEvents(Set.of(EventKey.fromEvent(event4)));
     assertEquals(1, match3.size());
     assertTrue(match3.contains(eventRecord4));
+
+    List<EventRecord> combined =
+        repository.findConflictingEvents(
+            Set.of(EventKey.fromEvent(event3), EventKey.fromEvent(event4)));
+    assertEquals(2, combined.size());
+    assertTrue(combined.containsAll(List.of(eventRecord3, eventRecord4)));
+  }
+
+  @Test
+  void testFindConflictingEventsBindsSqlLookingValues() {
+    String orgId = "org'--;\"quoted-org\"";
+    String instanceId = "x') OR 1=1 --; 'quoted instance'";
+    OffsetDateTime timestamp = OffsetDateTime.now(CLOCK);
+    Event matchingEvent = event(orgId, "test-data", "event-type", instanceId, timestamp);
+    EventRecord matchingRecord = new EventRecord(matchingEvent);
+    EventRecord unrelatedRecord =
+        new EventRecord(
+            event("unrelated-org", "test-data", "event-type", "unrelated-instance", timestamp));
+    repository.saveAllAndFlush(List.of(matchingRecord, unrelatedRecord));
+
+    List<EventRecord> found =
+        assertDoesNotThrow(
+            () -> repository.findConflictingEvents(Set.of(EventKey.fromEvent(matchingEvent))));
+
+    assertEquals(1, found.size());
+    assertTrue(found.contains(matchingRecord));
+  }
+
+  @Test
+  void testFindConflictingEventsAcrossParameterBatches() {
+    OffsetDateTime timestamp = OffsetDateTime.now(CLOCK);
+    // Exceed the former parameter-based cap; the current batch size splits this into three queries.
+    int keyCount = Short.MAX_VALUE / 3 + 1;
+    String firstInstanceId = "instance0";
+    String middleInstanceId = "instance" + (keyCount / 2);
+    String lastInstanceId = "instance" + (keyCount - 1);
+
+    EventRecord firstRecord =
+        new EventRecord(event("org123", "test-data", "event-type", firstInstanceId, timestamp));
+    EventRecord middleRecord =
+        new EventRecord(event("org123", "test-data", "event-type", middleInstanceId, timestamp));
+    EventRecord lastRecord =
+        new EventRecord(event("org123", "test-data", "event-type", lastInstanceId, timestamp));
+    repository.saveAllAndFlush(List.of(firstRecord, middleRecord, lastRecord));
+
+    Set<EventKey> keys = new LinkedHashSet<>();
+    for (int i = 0; i < keyCount; i++) {
+      keys.add(new EventKey("org123", "instance" + i, timestamp));
+    }
+
+    List<EventRecord> found = repository.findConflictingEvents(keys);
+
+    assertEquals(3, found.size());
+    assertTrue(found.containsAll(List.of(firstRecord, middleRecord, lastRecord)));
   }
 
   @Test
