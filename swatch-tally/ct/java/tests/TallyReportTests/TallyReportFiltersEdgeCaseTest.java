@@ -41,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.BeforeParameterizedClassInvocation;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -169,110 +170,106 @@ public class TallyReportFiltersEdgeCaseTest extends BaseTallyComponentTest {
   }
 
   @Nested
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
   @ParameterizedClass(name = "primaryRowSearches={0}")
   @ValueSource(booleans = {true, false})
-  class PrimaryRowSearches {
+  class EdgeCaseTests {
     @Parameter boolean primaryRowSearches;
 
-    // This nested class runs its @BeforeAll once per injected flag value.
-    @Nested
-    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-    class EdgeCaseTests {
-      @BeforeAll
-      void configurePrimaryRowSearches() {
-        givenFeatureFlagIsConfigured(primaryRowSearches);
-      }
+    @BeforeParameterizedClassInvocation
+    void configurePrimaryRowSearches() {
+      givenFeatureFlagIsConfigured(primaryRowSearches);
+    }
 
-      @Test
-      @TestPlanName("tally-report-filters-payg-TC009")
-      void shouldAggregateMultipleEventsWithSameFilters() {
-        // Given: Three PREMIUM events at the same hour are tallied
+    @Test
+    @TestPlanName("tally-report-filters-payg-TC009")
+    void shouldAggregateMultipleEventsWithSameFilters() {
+      // Given: Three PREMIUM events at the same hour are tallied
 
-        Map<String, Object> queryParams =
-            Map.of(
-                "granularity", "Hourly",
-                "beginning", aggregationTest.beginning().toString(),
-                "ending", aggregationTest.ending().toString(),
-                "sla", ServiceLevelType.PREMIUM.toString());
+      Map<String, Object> queryParams =
+          Map.of(
+              "granularity", "Hourly",
+              "beginning", aggregationTest.beginning().toString(),
+              "ending", aggregationTest.ending().toString(),
+              "sla", ServiceLevelType.PREMIUM.toString());
 
-        // When: Hourly report is fetched for that hour with SLA=PREMIUM
-        TallyReportData response =
-            service.getTallyReportData(testOrgId, PRODUCT_TAG, METRIC_ID, queryParams);
+      // When: Hourly report is fetched for that hour with SLA=PREMIUM
+      TallyReportData response =
+          service.getTallyReportData(testOrgId, PRODUCT_TAG, METRIC_ID, queryParams);
 
-        // Then: Values aggregate to 50 (15+25+10)
-        double total =
-            response.getData() == null
-                ? 0.0
-                : response.getData().stream().mapToInt(d -> d.getValue()).sum();
+      // Then: Values aggregate to 50 (15+25+10)
+      double total =
+          response.getData() == null
+              ? 0.0
+              : response.getData().stream().mapToInt(d -> d.getValue()).sum();
 
-        assertEquals(50.0, total, 0.0001, "Should aggregate all three PREMIUM events (15+25+10)");
-      }
+      assertEquals(50.0, total, 0.0001, "Should aggregate all three PREMIUM events (15+25+10)");
+    }
 
-      @Test
-      @TestPlanName("tally-report-filters-payg-TC010")
-      void shouldFilterWithThreeDistinctSlaValues() {
-        // Given: Three SLA events at the same hour are tallied
+    @Test
+    @TestPlanName("tally-report-filters-payg-TC010")
+    void shouldFilterWithThreeDistinctSlaValues() {
+      // Given: Three SLA events at the same hour are tallied
 
-        Map<String, Object> queryParams =
-            Map.of(
-                "granularity", "Hourly",
-                "beginning", threeSlaTest.beginning().toString(),
-                "ending", threeSlaTest.ending().toString(),
-                "sla", ServiceLevelType.SELF_SUPPORT.toString());
+      Map<String, Object> queryParams =
+          Map.of(
+              "granularity", "Hourly",
+              "beginning", threeSlaTest.beginning().toString(),
+              "ending", threeSlaTest.ending().toString(),
+              "sla", ServiceLevelType.SELF_SUPPORT.toString());
 
-        // When: Hourly report is fetched with SLA=SELF_SUPPORT
-        TallyReportData response =
-            service.getTallyReportData(testOrgId, PRODUCT_TAG, METRIC_ID, queryParams);
+      // When: Hourly report is fetched with SLA=SELF_SUPPORT
+      TallyReportData response =
+          service.getTallyReportData(testOrgId, PRODUCT_TAG, METRIC_ID, queryParams);
 
-        // Then: Only the Self-Support event is included (30)
-        double total =
-            response.getData() == null
-                ? 0.0
-                : response.getData().stream().mapToInt(d -> d.getValue()).sum();
+      // Then: Only the Self-Support event is included (30)
+      double total =
+          response.getData() == null
+              ? 0.0
+              : response.getData().stream().mapToInt(d -> d.getValue()).sum();
 
-        assertEquals(30.0, total, 0.0001, "Self-Support SLA should total 30");
-      }
+      assertEquals(30.0, total, 0.0001, "Self-Support SLA should total 30");
+    }
 
-      @Test
-      @TestPlanName("tally-report-filters-payg-TC023")
-      void shouldTrackBillingAccountChangeForSameInstance() {
-        // Given: Same instance reported usage under two billing accounts
+    @Test
+    @TestPlanName("tally-report-filters-payg-TC023")
+    void shouldTrackBillingAccountChangeForSameInstance() {
+      // Given: Same instance reported usage under two billing accounts
 
-        Map<String, Object> queryParams1 =
-            Map.of(
-                "granularity", "Daily",
-                "beginning", billingChangeTest.beginning().toString(),
-                "ending", billingChangeTest.ending().toString(),
-                "billing_account_id", billingChangeTest.billingAccount1());
+      Map<String, Object> queryParams1 =
+          Map.of(
+              "granularity", "Daily",
+              "beginning", billingChangeTest.beginning().toString(),
+              "ending", billingChangeTest.ending().toString(),
+              "billing_account_id", billingChangeTest.billingAccount1());
 
-        // When: Daily reports are fetched per billing account
-        TallyReportData response1 =
-            service.getTallyReportData(testOrgId, PRODUCT_TAG, METRIC_ID, queryParams1);
+      // When: Daily reports are fetched per billing account
+      TallyReportData response1 =
+          service.getTallyReportData(testOrgId, PRODUCT_TAG, METRIC_ID, queryParams1);
 
-        double account1Total =
-            response1.getData() == null
-                ? 0.0
-                : response1.getData().stream().mapToInt(d -> d.getValue()).sum();
+      double account1Total =
+          response1.getData() == null
+              ? 0.0
+              : response1.getData().stream().mapToInt(d -> d.getValue()).sum();
 
-        Map<String, Object> queryParams2 =
-            Map.of(
-                "granularity", "Daily",
-                "beginning", billingChangeTest.beginning().toString(),
-                "ending", billingChangeTest.ending().toString(),
-                "billing_account_id", billingChangeTest.billingAccount2());
+      Map<String, Object> queryParams2 =
+          Map.of(
+              "granularity", "Daily",
+              "beginning", billingChangeTest.beginning().toString(),
+              "ending", billingChangeTest.ending().toString(),
+              "billing_account_id", billingChangeTest.billingAccount2());
 
-        TallyReportData response2 =
-            service.getTallyReportData(testOrgId, PRODUCT_TAG, METRIC_ID, queryParams2);
+      TallyReportData response2 =
+          service.getTallyReportData(testOrgId, PRODUCT_TAG, METRIC_ID, queryParams2);
 
-        double account2Total =
-            response2.getData() == null
-                ? 0.0
-                : response2.getData().stream().mapToInt(d -> d.getValue()).sum();
+      double account2Total =
+          response2.getData() == null
+              ? 0.0
+              : response2.getData().stream().mapToInt(d -> d.getValue()).sum();
 
-        // Then: Each billing account total matches its event
-        assertEquals(5.0, account1Total, 0.0001, "Billing account 1 should total 5");
-        assertEquals(8.0, account2Total, 0.0001, "Billing account 2 should total 8");
-      }
+      // Then: Each billing account total matches its event
+      assertEquals(5.0, account1Total, 0.0001, "Billing account 1 should total 5");
+      assertEquals(8.0, account2Total, 0.0001, "Billing account 2 should total 8");
     }
   }
 

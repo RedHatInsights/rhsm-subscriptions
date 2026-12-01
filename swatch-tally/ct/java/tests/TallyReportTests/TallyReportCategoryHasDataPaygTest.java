@@ -51,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.BeforeParameterizedClassInvocation;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -158,108 +159,103 @@ public class TallyReportCategoryHasDataPaygTest extends BaseTallyComponentTest {
   }
 
   @Nested
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
   @ParameterizedClass(name = "primaryRowSearches={0}")
   @ValueSource(booleans = {true, false})
-  class PrimaryRowSearches {
+  class CategoryHasDataTests {
     @Parameter boolean primaryRowSearches;
 
-    // This nested class runs its @BeforeAll once per injected flag value.
-    @Nested
-    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-    class CategoryHasDataTests {
-      @BeforeAll
-      void configurePrimaryRowSearches() {
-        givenFeatureFlagIsConfigured(primaryRowSearches);
-      }
+    @BeforeParameterizedClassInvocation
+    void configurePrimaryRowSearches() {
+      givenFeatureFlagIsConfigured(primaryRowSearches);
+    }
 
-      @Test
-      @TestPlanName("tally-report-has-data-payg-TC001")
-      void shouldIndicateHasDataMatchesCategoryContribution() {
-        // Given: Positive cloud PAYG is tallied
+    @Test
+    @TestPlanName("tally-report-has-data-payg-TC001")
+    void shouldIndicateHasDataMatchesCategoryContribution() {
+      // Given: Positive cloud PAYG is tallied
 
-        // When: Hourly category reports are fetched for the event window
-        TallyReportData cloudReport =
+      // When: Hourly category reports are fetched for the event window
+      TallyReportData cloudReport =
+          fetchCategoryHourlyReport(firstOrgId, "cloud", positiveRangeStart, positiveEventHourEnd);
+
+      // Then: No category reports value=0 with has_data=true without contributing
+      for (String category : List.of("physical", "virtual", "hypervisor", "cloud")) {
+        TallyReportData report =
             fetchCategoryHourlyReport(
-                firstOrgId, "cloud", positiveRangeStart, positiveEventHourEnd);
-
-        // Then: No category reports value=0 with has_data=true without contributing
-        for (String category : List.of("physical", "virtual", "hypervisor", "cloud")) {
-          TallyReportData report =
-              fetchCategoryHourlyReport(
-                  firstOrgId, category, positiveRangeStart, positiveEventHourEnd);
-          assertFalse(
-              hasMisleadingZeroWithHasData(report),
-              "Category="
-                  + category
-                  + " must not return value=0 with has_data=true when that category "
-                  + "contributed nothing.");
-        }
-
-        thenNoSnapshotGapBucket(pointForHour(cloudReport, gapHour), gapHour);
-        thenCategoryHasMeasurementBucket(
-            pointForHour(cloudReport, positiveEventHourStart), 8, positiveEventHourStart, "cloud");
-
-        for (String mutedCategory : List.of("physical", "virtual", "hypervisor")) {
-          TallyReportData mutedReport =
-              fetchCategoryHourlyReport(
-                  firstOrgId, mutedCategory, positiveRangeStart, positiveEventHourEnd);
-          thenMutedCategoryAtSnapshotHour(
-              pointForHour(mutedReport, positiveEventHourStart),
-              mutedCategory,
-              positiveEventHourStart);
-        }
-      }
-
-      @Test
-      @TestPlanName("tally-report-has-data-payg-TC002")
-      void shouldIndicateExistingZeroValueMeasurementsStillReportHasData() {
-        // Given: Zero cloud PAYG is published and tallied
-
-        // When: Hourly category reports are fetched for the zero event hour
-        TallyReportData cloudReport =
-            fetchCategoryHourlyReport(zeroOrgId, "cloud", zeroEventHourStart, zeroEventHourEnd);
-
-        // Then: Cloud reports zero with has_data=true; muted categories report has_data=false
-        thenCategoryHasMeasurementBucket(
-            pointForHour(cloudReport, zeroEventHourStart), 0, zeroEventHourStart, "cloud");
-
-        for (String mutedCategory : List.of("physical", "virtual", "hypervisor")) {
-          TallyReportData mutedReport =
-              fetchCategoryHourlyReport(
-                  zeroOrgId, mutedCategory, zeroEventHourStart, zeroEventHourEnd);
-          thenMutedCategoryAtSnapshotHour(
-              pointForHour(mutedReport, zeroEventHourStart), mutedCategory, zeroEventHourStart);
-        }
-      }
-
-      @Test
-      @TestPlanName("tally-report-has-data-payg-TC003")
-      void shouldIndicateDataGapsWithHasDataField() {
-        // Given: Events at hours 0 and 2 are tallied; hours 1 and 3 are gaps
-
-        // When: Unfiltered hourly report is fetched for the four-hour range
-        TallyReportData response =
-            AwaitilityUtils.until(
-                () ->
-                    fetchUnfilteredHourlyReport(
-                        dataGapOrgId, dataGapRangeBeginning, dataGapRangeEnding),
-                data -> data.getData() != null && !data.getData().isEmpty());
-
-        OffsetDateTime hour0 = dataGapBaseTime;
-        OffsetDateTime hour1 = hour0.plusHours(1);
-        OffsetDateTime hour2 = hour0.plusHours(2);
-        OffsetDateTime hour3 = hour0.plusHours(3);
-
-        // Then: Event hours report usage; gap hours report value=0 and has_data=false
-        thenCategoryHasMeasurementBucket(pointForHour(response, hour0), 10, hour0, "report");
-        thenCategoryHasMeasurementBucket(pointForHour(response, hour2), 20, hour2, "report");
-        thenNoSnapshotGapBucket(pointForHour(response, hour1), hour1);
-        thenNoSnapshotGapBucket(pointForHour(response, hour3), hour3);
-
+                firstOrgId, category, positiveRangeStart, positiveEventHourEnd);
         assertFalse(
-            hasMisleadingZeroWithHasData(response),
-            "Unfiltered report must not pair value=0 with has_data=true on gap-filled hours");
+            hasMisleadingZeroWithHasData(report),
+            "Category="
+                + category
+                + " must not return value=0 with has_data=true when that category "
+                + "contributed nothing.");
       }
+
+      thenNoSnapshotGapBucket(pointForHour(cloudReport, gapHour), gapHour);
+      thenCategoryHasMeasurementBucket(
+          pointForHour(cloudReport, positiveEventHourStart), 8, positiveEventHourStart, "cloud");
+
+      for (String mutedCategory : List.of("physical", "virtual", "hypervisor")) {
+        TallyReportData mutedReport =
+            fetchCategoryHourlyReport(
+                firstOrgId, mutedCategory, positiveRangeStart, positiveEventHourEnd);
+        thenMutedCategoryAtSnapshotHour(
+            pointForHour(mutedReport, positiveEventHourStart),
+            mutedCategory,
+            positiveEventHourStart);
+      }
+    }
+
+    @Test
+    @TestPlanName("tally-report-has-data-payg-TC002")
+    void shouldIndicateExistingZeroValueMeasurementsStillReportHasData() {
+      // Given: Zero cloud PAYG is published and tallied
+
+      // When: Hourly category reports are fetched for the zero event hour
+      TallyReportData cloudReport =
+          fetchCategoryHourlyReport(zeroOrgId, "cloud", zeroEventHourStart, zeroEventHourEnd);
+
+      // Then: Cloud reports zero with has_data=true; muted categories report has_data=false
+      thenCategoryHasMeasurementBucket(
+          pointForHour(cloudReport, zeroEventHourStart), 0, zeroEventHourStart, "cloud");
+
+      for (String mutedCategory : List.of("physical", "virtual", "hypervisor")) {
+        TallyReportData mutedReport =
+            fetchCategoryHourlyReport(
+                zeroOrgId, mutedCategory, zeroEventHourStart, zeroEventHourEnd);
+        thenMutedCategoryAtSnapshotHour(
+            pointForHour(mutedReport, zeroEventHourStart), mutedCategory, zeroEventHourStart);
+      }
+    }
+
+    @Test
+    @TestPlanName("tally-report-has-data-payg-TC003")
+    void shouldIndicateDataGapsWithHasDataField() {
+      // Given: Events at hours 0 and 2 are tallied; hours 1 and 3 are gaps
+
+      // When: Unfiltered hourly report is fetched for the four-hour range
+      TallyReportData response =
+          AwaitilityUtils.until(
+              () ->
+                  fetchUnfilteredHourlyReport(
+                      dataGapOrgId, dataGapRangeBeginning, dataGapRangeEnding),
+              data -> data.getData() != null && !data.getData().isEmpty());
+
+      OffsetDateTime hour0 = dataGapBaseTime;
+      OffsetDateTime hour1 = hour0.plusHours(1);
+      OffsetDateTime hour2 = hour0.plusHours(2);
+      OffsetDateTime hour3 = hour0.plusHours(3);
+
+      // Then: Event hours report usage; gap hours report value=0 and has_data=false
+      thenCategoryHasMeasurementBucket(pointForHour(response, hour0), 10, hour0, "report");
+      thenCategoryHasMeasurementBucket(pointForHour(response, hour2), 20, hour2, "report");
+      thenNoSnapshotGapBucket(pointForHour(response, hour1), hour1);
+      thenNoSnapshotGapBucket(pointForHour(response, hour3), hour3);
+
+      assertFalse(
+          hasMisleadingZeroWithHasData(response),
+          "Unfiltered report must not pair value=0 with has_data=true on gap-filled hours");
     }
   }
 
