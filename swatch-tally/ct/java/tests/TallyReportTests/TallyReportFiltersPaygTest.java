@@ -226,8 +226,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC001")
     void shouldReturnDailyReportWithAllFilters() {
-      // Given: Events with various attributes exist
-
       // When: Querying daily report with all filter parameters
       Map<String, Object> queryParams =
           Map.of(
@@ -265,8 +263,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC002")
     void shouldFilterHourlyReportBySla() {
-      // Given: Events with different SLA values exist
-
       // When: Querying hourly reports filtered by SLA
       double premiumTotal =
           getReportSum(
@@ -296,8 +292,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC003")
     void shouldFilterHourlyReportByUsage() {
-      // Given: Events with different usage types exist
-
       // When: Querying hourly reports filtered by usage type
       double productionTotal =
           getReportSum(
@@ -327,8 +321,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC004")
     void shouldFilterHourlyReportByBillingProvider() {
-      // Given: Events with billing provider exist
-
       // When: Querying hourly report filtered by billing provider
       double awsTotal =
           getReportSum(
@@ -347,8 +339,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC005")
     void shouldFilterHourlyReportByBillingAccountId() {
-      // Given: Events with different billing accounts exist
-
       // When: Querying hourly reports filtered by billing account ID
       double account123Total =
           getReportSum(
@@ -378,8 +368,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC006")
     void shouldReturnDailyReportWithPartialFilters() {
-      // Given: Events with various attributes exist
-
       // When: Querying daily report with only SLA and usage filters (no billing filters)
       double total =
           getReportSum(
@@ -402,8 +390,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC007")
     void shouldReturnHourlyReportWithAllFilters() {
-      // Given: Events with various attributes exist
-
       // When: Querying hourly report with all possible filters
       Map<String, String> filters =
           Map.of(
@@ -526,8 +512,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC015")
     void shouldReturnAllDataWhenNoOptionalFiltersApplied() {
-      // Given: Multiple events exist
-
       // When: Querying report without any optional filters
       double total =
           getReportSum(
@@ -546,8 +530,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC016")
     void shouldFilterDailyReportBySlaAfterNightlyTally() {
-      // Given: Nightly tally has run
-
       // When: Querying daily reports filtered by SLA
       double premiumTotal =
           getReportSum(
@@ -577,8 +559,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC017")
     void shouldFilterDailyReportByUsageAfterNightlyTally() {
-      // Given: Nightly tally has run
-
       // When: Querying daily reports filtered by usage type
       double productionTotal =
           getReportSum(
@@ -608,8 +588,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC018")
     void shouldFilterDailyByBillingProviderAfterNightly() {
-      // Given: Nightly tally has run
-
       // When: Querying daily report filtered by billing provider
       double awsTotal =
           getReportSum(
@@ -629,8 +607,6 @@ public class TallyReportFiltersPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC019")
     void shouldFilterDailyByBillingAccountAfterNightly() {
-      // Given: Nightly tally has run
-
       // When: Querying daily reports filtered by billing account ID
       double account123Total =
           getReportSum(

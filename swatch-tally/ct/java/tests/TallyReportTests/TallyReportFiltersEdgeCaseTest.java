@@ -184,8 +184,6 @@ public class TallyReportFiltersEdgeCaseTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC009")
     void shouldAggregateMultipleEventsWithSameFilters() {
-      // Given: Three PREMIUM events at the same hour are tallied
-
       Map<String, Object> queryParams =
           Map.of(
               "granularity", "Hourly",
@@ -209,8 +207,6 @@ public class TallyReportFiltersEdgeCaseTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC010")
     void shouldFilterWithThreeDistinctSlaValues() {
-      // Given: Three SLA events at the same hour are tallied
-
       Map<String, Object> queryParams =
           Map.of(
               "granularity", "Hourly",
@@ -234,8 +230,6 @@ public class TallyReportFiltersEdgeCaseTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-filters-payg-TC023")
     void shouldTrackBillingAccountChangeForSameInstance() {
-      // Given: Same instance reported usage under two billing accounts
-
       Map<String, Object> queryParams1 =
           Map.of(
               "granularity", "Daily",

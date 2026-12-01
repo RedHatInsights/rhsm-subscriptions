@@ -173,8 +173,6 @@ public class TallyReportCategoryHasDataPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-has-data-payg-TC001")
     void shouldIndicateHasDataMatchesCategoryContribution() {
-      // Given: Positive cloud PAYG is tallied
-
       // When: Hourly category reports are fetched for the event window
       TallyReportData cloudReport =
           fetchCategoryHourlyReport(firstOrgId, "cloud", positiveRangeStart, positiveEventHourEnd);
@@ -210,8 +208,6 @@ public class TallyReportCategoryHasDataPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-has-data-payg-TC002")
     void shouldIndicateExistingZeroValueMeasurementsStillReportHasData() {
-      // Given: Zero cloud PAYG is published and tallied
-
       // When: Hourly category reports are fetched for the zero event hour
       TallyReportData cloudReport =
           fetchCategoryHourlyReport(zeroOrgId, "cloud", zeroEventHourStart, zeroEventHourEnd);
@@ -232,8 +228,6 @@ public class TallyReportCategoryHasDataPaygTest extends BaseTallyComponentTest {
     @Test
     @TestPlanName("tally-report-has-data-payg-TC003")
     void shouldIndicateDataGapsWithHasDataField() {
-      // Given: Events at hours 0 and 2 are tallied; hours 1 and 3 are gaps
-
       // When: Unfiltered hourly report is fetched for the four-hour range
       TallyReportData response =
           AwaitilityUtils.until(
