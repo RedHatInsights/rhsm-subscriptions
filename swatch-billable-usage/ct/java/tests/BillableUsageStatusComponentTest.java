@@ -150,6 +150,7 @@ public class BillableUsageStatusComponentTest extends BaseBillableUsageComponent
   void shouldNotUpdateSucceededRemittanceWhenFailedStatusArrives() {
     // Given: a remittance has succeeded
     BillableUsage billableUsage = givenPendingRemittanceExists();
+    BillableUsage pendingProbe = givenPendingRemittanceExists(VALUE * 2);
     OffsetDateTime billedOn = OffsetDateTime.now(ZoneOffset.UTC);
     whenStatusUpdateIsSent(
         BillableUsage.Status.SUCCEEDED,
@@ -164,10 +165,13 @@ public class BillableUsageStatusComponentTest extends BaseBillableUsageComponent
         BillableUsage.Status.FAILED,
         BillableUsage.ErrorCode.MARKETPLACE_RATE_LIMIT,
         null,
-        List.of(billableUsage.getUuid().toString()),
+        List.of(billableUsage.getUuid().toString(), pendingProbe.getUuid().toString()),
         null);
 
-    // Then: the remittance remains SUCCEEDED and its success details are preserved
+    // The pending probe is updated by the same message, confirming consumer processing.
+    thenRemittanceStatusIs(pendingProbe, RemittanceStatus.FAILED);
+
+    // Then: the finalized remittance remains SUCCEEDED and its success details are preserved
     var remittance = thenRemittanceStatusIs(billableUsage, RemittanceStatus.SUCCEEDED);
     thenBilledOnIsNear(remittance, billedOn);
     assertNull(remittance.getErrorCode(), "Failed status update should not set an error code");
@@ -178,6 +182,7 @@ public class BillableUsageStatusComponentTest extends BaseBillableUsageComponent
   void shouldNotUpdateFailedRemittanceWhenSucceededStatusArrives() {
     // Given: a remittance has failed
     BillableUsage billableUsage = givenPendingRemittanceExists();
+    BillableUsage pendingProbe = givenPendingRemittanceExists(VALUE * 2);
     whenStatusUpdateIsSent(
         BillableUsage.Status.FAILED,
         BillableUsage.ErrorCode.MARKETPLACE_RATE_LIMIT,
@@ -191,10 +196,13 @@ public class BillableUsageStatusComponentTest extends BaseBillableUsageComponent
         BillableUsage.Status.SUCCEEDED,
         null,
         OffsetDateTime.now(ZoneOffset.UTC),
-        List.of(billableUsage.getUuid().toString()),
+        List.of(billableUsage.getUuid().toString(), pendingProbe.getUuid().toString()),
         null);
 
-    // Then: the remittance remains FAILED and its failure details are preserved
+    // The pending probe is updated by the same message, confirming consumer processing.
+    thenRemittanceStatusIs(pendingProbe, RemittanceStatus.SUCCEEDED);
+
+    // Then: the finalized remittance remains FAILED and its failure details are preserved
     var remittance = thenRemittanceStatusIs(billableUsage, RemittanceStatus.FAILED);
     thenErrorCodeIs(remittance, RemittanceErrorCode.MARKETPLACE_RATE_LIMIT.name());
     assertNull(remittance.getBilledOn(), "Succeeded status update should not set billedOn");
@@ -210,6 +218,19 @@ public class BillableUsageStatusComponentTest extends BaseBillableUsageComponent
             BILLABLE_USAGE,
             MessageValidators.billableUsageMatchesWithValue(orgId, ROSA, expectedValue),
             1);
+    return thenPendingRemittanceExists(billableUsages);
+  }
+
+  private BillableUsage givenPendingRemittanceExists(double currentTotal) {
+    givenNoContractCoverageForProduct(ROSA);
+    TallySummary tallySummary = whenRosaTallyIsSent(currentTotal);
+    List<BillableUsage> billableUsages =
+        kafkaBridge.waitForKafkaMessage(
+            BILLABLE_USAGE, MessageValidators.billableUsageMatchesTallyId(tallySummary), 1);
+    return thenPendingRemittanceExists(billableUsages);
+  }
+
+  private BillableUsage thenPendingRemittanceExists(List<BillableUsage> billableUsages) {
     assertEquals(1, billableUsages.size(), "Expected exactly 1 billable usage message");
     BillableUsage usage = billableUsages.getFirst();
     thenRemittanceStatusIs(usage, RemittanceStatus.PENDING);

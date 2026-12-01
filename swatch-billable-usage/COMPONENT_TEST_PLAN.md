@@ -799,14 +799,15 @@ These scenarios verify that contract coverage applies independently to managed a
 
 - **Description:** Verify a later FAILED status does not change a remittance that has already succeeded.  
 - **Setup:**  
-  - Create a pending remittance (no contract coverage)  
-  - Update the remittance to `SUCCEEDED` with a billedOn timestamp  
+  - Create a pending target remittance and a separate pending probe remittance (no contract coverage)  
+  - Update the target remittance to `SUCCEEDED` with a billedOn timestamp  
 - **Action:**  
-  - Publish a later status aggregate for the same remittance with `status=FAILED` and `errorCode=MARKETPLACE_RATE_LIMIT`  
+  - Publish a later status aggregate referencing both remittances with `status=FAILED` and `errorCode=MARKETPLACE_RATE_LIMIT`  
 - **Verification:**  
-  - Remittance status remains `SUCCEEDED`  
-  - The original `billedOn` timestamp remains set  
-  - `errorCode` remains null  
+  - Probe remittance reaches `FAILED`, confirming the consumer processed the aggregate  
+  - Target remittance remains `SUCCEEDED`  
+  - The target's original `billedOn` timestamp remains set  
+  - Target `errorCode` remains null  
 - **Expected Result:**  
   - A finalized successful remittance is not changed by later failure feedback
 
@@ -814,14 +815,15 @@ These scenarios verify that contract coverage applies independently to managed a
 
 - **Description:** Verify a later SUCCEEDED status does not change a remittance that has already failed.  
 - **Setup:**  
-  - Create a pending remittance (no contract coverage)  
-  - Update the remittance to `FAILED` with `errorCode=MARKETPLACE_RATE_LIMIT`  
+  - Create a pending target remittance and a separate pending probe remittance (no contract coverage)  
+  - Update the target remittance to `FAILED` with `errorCode=MARKETPLACE_RATE_LIMIT`  
 - **Action:**  
-  - Publish a later status aggregate for the same remittance with `status=SUCCEEDED` and billedOn  
+  - Publish a later status aggregate referencing both remittances with `status=SUCCEEDED` and billedOn  
 - **Verification:**  
-  - Remittance status remains `FAILED`  
-  - `errorCode` remains `MARKETPLACE_RATE_LIMIT`  
-  - `billedOn` remains null  
+  - Probe remittance reaches `SUCCEEDED`, confirming the consumer processed the aggregate  
+  - Target remittance remains `FAILED`  
+  - Target `errorCode` remains `MARKETPLACE_RATE_LIMIT`  
+  - Target `billedOn` remains null  
 - **Expected Result:**  
   - A finalized failed remittance is not changed by later success feedback
 
