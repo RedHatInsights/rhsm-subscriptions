@@ -67,26 +67,8 @@ spec:
           oc patch clowdenvironment "${CLOWD_ENV}" -p "${patch}" --type=merge
         }
 
-        wait_for_feature_flags() {
-          for _ in $(seq 1 60); do
-            if oc get service -n "$(params.NS)" -l service=featureflags --no-headers 2>/dev/null | grep -q .; then
-              echo "Local feature flags service is available"
-              oc wait --for=condition=Available deployment \
-                -l service=featureflags \
-                -n "$(params.NS)" \
-                --timeout=300s
-              return 0
-            fi
-            echo "Waiting for local feature flags service..."
-            sleep 5
-          done
-          echo "ERROR: local feature flags service not found after 5 minutes"
-          return 1
-        }
-
         wait_for_clowd_environment "${CLOWD_ENV}"
         oc get clowdenvironment "${CLOWD_ENV}"
 
         disable_otel_collector
         enable_local_feature_flags
-        wait_for_feature_flags
