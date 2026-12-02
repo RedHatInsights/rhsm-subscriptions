@@ -20,6 +20,7 @@
  */
 package com.redhat.swatch.component.tests.api;
 
+import com.redhat.swatch.component.tests.utils.PooledRestAssured;
 import java.util.Map;
 
 public class WiremockService extends RestService {
@@ -37,6 +38,7 @@ public class WiremockService extends RestService {
   public void deleteAllMappings() {
     given()
         .contentType("application/json")
+        .header(PooledRestAssured.RETRYABLE_REQUEST_HEADER, "true")
         .body(Map.of("contains", METADATA_TAG))
         .when()
         .post("/__admin/mappings/remove-by-metadata")

@@ -68,8 +68,9 @@ public final class PooledRestAssured {
   static final int KEEP_ALIVE_MS = 3_000;
   private static final long IDLE_TIMEOUT_SECONDS = 3L;
   private static final int MAX_RETRIES = 3;
+  public static final String RETRYABLE_REQUEST_HEADER = "X-Swatch-Retry-On-Connection-Failure";
   private static final Set<String> RETRIABLE_METHODS =
-      Set.of("GET", "HEAD", "OPTIONS", "POST", "PUT");
+      Set.of("GET", "HEAD", "OPTIONS", "DELETE", "POST", "PUT");
   private static final List<PoolingHttpClientConnectionManager> MANAGERS =
       new CopyOnWriteArrayList<>();
   private static final ScheduledExecutorService EVICTOR =
@@ -168,7 +169,9 @@ public final class PooledRestAssured {
       var entity = request.getEntity();
       return entity == null
           || (entity.isRepeatable()
-              && ("PUT".equals(request.getMethod()) || entity.getContentLength() == 0));
+              && ("PUT".equals(request.getMethod())
+                  || entity.getContentLength() == 0
+                  || request.containsHeader(RETRYABLE_REQUEST_HEADER)));
     }
   }
 

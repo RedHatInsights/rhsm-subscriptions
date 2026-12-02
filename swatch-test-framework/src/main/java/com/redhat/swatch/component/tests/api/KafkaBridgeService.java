@@ -48,7 +48,7 @@ public class KafkaBridgeService extends RestService {
   private static final String CONSUMER_GROUP = "component-tests";
 
   // Consumers by topic
-  private final Map<String, String> consumers = new HashMap<>();
+  private final Map<String, String> consumers = new ConcurrentHashMap<>();
 
   // Background scheduler to keep consumers alive
   private ScheduledExecutorService keepAliveScheduler;
@@ -345,6 +345,7 @@ public class KafkaBridgeService extends RestService {
                   Log.warn(
                       "Kafka Bridge: Keep-alive poll for consumer %s (topic: %s) failed with response %s",
                       consumerInstance, topic, response.getStatusCode());
+                  recreateConsumer(topic, consumerInstance);
                 }
 
               } catch (Exception e) {
@@ -353,6 +354,7 @@ public class KafkaBridgeService extends RestService {
                     "Keep-alive poll failed for consumer %s: %s",
                     consumerInstance,
                     e.getMessage());
+                recreateConsumer(topic, consumerInstance);
               }
             }
           } catch (Exception e) {
@@ -362,6 +364,40 @@ public class KafkaBridgeService extends RestService {
         2,
         500,
         TimeUnit.MILLISECONDS);
+  }
+
+  /**
+   * Recreates a consumer after the bridge has closed it or its port-forward connection has been
+   * lost. Kafka Bridge removes consumers that miss their request timeout, so continuing to poll the
+   * old instance would make the message cache permanently stop receiving records.
+   */
+  private void recreateConsumer(String topic, String consumerInstance) {
+    if (!consumerInstance.equals(consumers.get(topic))) {
+      return;
+    }
+
+    Log.debug(this, "Recreating Kafka Bridge consumer %s for topic %s", consumerInstance, topic);
+    try {
+      deleteConsumer(consumerInstance);
+    } catch (Exception e) {
+      Log.debug(
+          this,
+          "Could not delete stale Kafka Bridge consumer %s: %s",
+          consumerInstance,
+          e.getMessage());
+    }
+
+    try {
+      createConsumerForTopic(topic, consumerInstance);
+      Log.debug(this, "Kafka Bridge consumer %s recreated for topic %s", consumerInstance, topic);
+    } catch (Exception e) {
+      Log.debug(
+          this,
+          "Could not recreate Kafka Bridge consumer %s for topic %s: %s",
+          consumerInstance,
+          topic,
+          e.getMessage());
+    }
   }
 
   /** Stops the background keep-alive process. */

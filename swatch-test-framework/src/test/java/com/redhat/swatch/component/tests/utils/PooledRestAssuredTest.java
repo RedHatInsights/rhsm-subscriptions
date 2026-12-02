@@ -96,6 +96,14 @@ class PooledRestAssuredTest {
   }
 
   @Test
+  void shouldRetryExplicitlyIdempotentPostAfterServerDropsSocket() {
+    whenPostEmptyOk();
+    server.dropClientSockets();
+    assertDoesNotThrow(this::whenRetryablePostWithBodyOk);
+    assertEquals(0, PooledRestAssured.leasedCount());
+  }
+
+  @Test
   void shouldOpenNewConnectionWhenIdleKeepAliveForwardDies() throws Exception {
     server.closeWithoutResponseOnReusedSocket();
     whenPostEmptyOk();
@@ -136,6 +144,19 @@ class PooledRestAssuredTest {
         .body(Map.of("contains", "component-test-generated"))
         .when()
         .put("/__admin/mappings/remove-by-metadata")
+        .then()
+        .statusCode(200);
+  }
+
+  private void whenRetryablePostWithBodyOk() {
+    given()
+        .baseUri("http://127.0.0.1")
+        .port(server.port())
+        .contentType("application/json")
+        .header(PooledRestAssured.RETRYABLE_REQUEST_HEADER, "true")
+        .body(Map.of("contains", "component-test-generated"))
+        .when()
+        .post("/__admin/mappings/remove-by-metadata")
         .then()
         .statusCode(200);
   }
