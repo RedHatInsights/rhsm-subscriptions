@@ -441,6 +441,7 @@ parameters:
         (m.value->>'value')::numeric AS measurement_value
       FROM events e
       LEFT JOIN LATERAL jsonb_array_elements(e.data->'measurements') AS m(value) ON true
+      WHERE e.record_date >= NOW() - INTERVAL '2 days'
     chunksize: 50000
 
 objects:
