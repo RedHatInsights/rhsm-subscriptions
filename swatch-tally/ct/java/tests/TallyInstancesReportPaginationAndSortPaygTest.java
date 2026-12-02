@@ -87,6 +87,7 @@ public class TallyInstancesReportPaginationAndSortPaygTest extends BaseTallyComp
   @BeforeAll
   static void setupEvents() {
     testOrgId = RandomUtils.generateRandom();
+    stubRbacAccessForOrg(testOrgId);
     start = OffsetDateTime.now(ZoneOffset.UTC);
     firstOfMonth = start.withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withNano(0);
     metricId = RHEL_FOR_X86_ELS_PAYG.metricIds().get(0);

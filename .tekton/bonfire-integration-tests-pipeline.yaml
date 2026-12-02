@@ -945,10 +945,14 @@ spec:
               bucket="${BUCKET:-rh-artifacts-bucket}"
               artifacts_key="${ARTIFACTS_KEY:?ARTIFACTS_KEY required}"
               region="${AWS_DEFAULT_REGION:-us-east-1}"
-              echo "Copying namespace and IQE logs to S3 from $ARTIFACTS_DIR"
-              aws s3 cp --recursive "$ARTIFACTS_DIR" "s3://${bucket}/${artifacts_key}" --quiet
               url="https://s3.console.aws.amazon.com/s3/buckets/${bucket}?region=${region}&prefix=${artifacts_key}/&showversions=false"
               echo -n "$url" | tee "$(results.ARTIFACTS_URL.path)"
+              echo "Copying namespace and IQE logs to S3 from $ARTIFACTS_DIR"
+              if aws s3 cp --recursive "$ARTIFACTS_DIR" "s3://${bucket}/${artifacts_key}"; then
+                echo "Artifacts uploaded successfully"
+              else
+                echo "WARNING: failed to upload artifacts to s3://${bucket}/${artifacts_key}; continuing teardown" >&2
+              fi
 
           - name: release-namespace
             image: "$(params.BONFIRE_IMAGE)"
