@@ -57,12 +57,15 @@ spec:
         -p rbac/NOTIFICATIONS_ENABLED=False
         -p rbac/NOTIFICATIONS_RH_ENABLED=False
         -p rbac/KAFKA_ENABLED=True
+        -p rbac/RBAC_PRINCIPAL_CONSUMER_REPLICAS=0
         -p host-inventory/GUNICORN_WORKERS=1
         -p host-inventory/GUNICORN_THREADS=1
         -p host-inventory/REPLICAS_EXPORT_SVC=0
         -p host-inventory/REPLICAS_WORKSPACES=0
         -p host-inventory/REPLICAS_WORKSPACES_BULK=0
         -p host-inventory/REPLICAS_HOST_APP_DATA=0
+        --set-image-tag quay.io/redhat-services-prod/hcc-accessmanagement-tenant/insights-rbac=latest
+        --set-image-tag quay.io/redhat-services-prod/project-kessel-tenant/kessel-kafka-connect=latest
     - name: DEPLOY_OPTIONAL_DEPS_METHOD
       value: "hybrid"
     - name: DEPLOY_FRONTENDS
