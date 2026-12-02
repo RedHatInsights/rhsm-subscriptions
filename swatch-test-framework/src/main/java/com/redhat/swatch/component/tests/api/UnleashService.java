@@ -31,10 +31,10 @@ import com.redhat.swatch.component.tests.utils.AwaitilityUtils;
 import com.redhat.swatch.component.tests.utils.JsonUtils;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
+import java.net.HttpURLConnection;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import org.apache.http.HttpStatus;
 
 public class UnleashService extends RestService {
 
@@ -78,7 +78,7 @@ public class UnleashService extends RestService {
   public void enableFlag(String flag) {
     var response = given().post(UNLEASH_ENVIRONMENT_PATH.formatted(flag) + "/on");
 
-    if (response.statusCode() == HttpStatus.SC_NOT_FOUND) {
+    if (response.statusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
       createFlag(flag);
       enableFlag(flag);
       return;
@@ -89,7 +89,7 @@ public class UnleashService extends RestService {
   public void disableFlag(String flag) {
     var response = given().post(UNLEASH_ENVIRONMENT_PATH.formatted(flag) + "/off");
 
-    if (response.statusCode() == HttpStatus.SC_NOT_FOUND) {
+    if (response.statusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
       createFlag(flag);
       disableFlag(flag);
       return;
@@ -115,7 +115,7 @@ public class UnleashService extends RestService {
     var response =
         given().body(payload).when().put(UNLEASH_FEATURES_PATH + "/" + flag + "/variants");
     response.then().log().ifError();
-    if (response.statusCode() == HttpStatus.SC_NOT_FOUND) {
+    if (response.statusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
       createFlag(flag);
       enableFlag(flag);
       setVariant(flag, variantName, payloadValue);
@@ -139,7 +139,7 @@ public class UnleashService extends RestService {
     return given()
         .get(UNLEASH_FEATURES_PATH + "/" + flag)
         .then()
-        .statusCode(HttpStatus.SC_OK)
+        .statusCode(HttpURLConnection.HTTP_OK)
         .extract()
         .path("environments.find { it.name == 'development' }.enabled");
   }

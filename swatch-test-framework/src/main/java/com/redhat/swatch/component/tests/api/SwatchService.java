@@ -21,7 +21,7 @@
 package com.redhat.swatch.component.tests.api;
 
 import static com.redhat.swatch.component.tests.utils.SwatchUtils.MANAGEMENT_PORT;
-import static org.apache.http.HttpStatus.SC_OK;
+import static java.net.HttpURLConnection.HTTP_OK;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.redhat.swatch.component.tests.logging.Log;
@@ -94,7 +94,7 @@ public class SwatchService extends RestService {
   @SuppressWarnings("unchecked")
   public Optional<InfoFeatureFlags> getFeatureFlags() {
     Response response = managementServer().get("/info").then().extract().response();
-    if (response.getStatusCode() != SC_OK) {
+    if (response.getStatusCode() != HTTP_OK) {
       Log.debug(this, "Management /info not available (status %s)", response.getStatusCode());
       return Optional.empty();
     }

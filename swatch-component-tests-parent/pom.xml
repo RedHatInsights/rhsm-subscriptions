@@ -25,6 +25,16 @@
     <swatch.ct.metadata.source />
   </properties>
 
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.rest-assured</groupId>
+        <artifactId>rest-assured</artifactId>
+        <version>${rest-assured.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <modules>
     <module>../swatch-test-framework</module>
     <module>../swatch-test-hbi-support</module>

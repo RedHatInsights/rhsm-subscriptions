@@ -20,9 +20,9 @@
  */
 package com.redhat.swatch.component.tests.api;
 
+import java.net.HttpURLConnection;
 import java.util.List;
 import java.util.Map;
-import org.apache.http.HttpStatus;
 
 /** Wiremock stubs for RBAC v1 permission checks used by customer-facing APIs. */
 public class RbacAccessControlStubs {
@@ -64,7 +64,7 @@ public class RbacAccessControlStubs {
                 "response",
                 Map.of(
                     "status",
-                    HttpStatus.SC_OK,
+                    HttpURLConnection.HTTP_OK,
                     "headers",
                     Map.of("Content-Type", "application/json"),
                     "jsonBody",

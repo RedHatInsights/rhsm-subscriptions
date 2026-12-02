@@ -22,6 +22,7 @@ package com.redhat.swatch.component.tests.utils;
 
 import io.restassured.RestAssured;
 import io.restassured.config.HttpClientConfig;
+import io.restassured.config.HttpClientType;
 import io.restassured.config.RestAssuredConfig;
 import java.io.IOException;
 import java.util.List;
@@ -30,34 +31,32 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import org.apache.http.HttpEntity;
-import org.apache.http.HttpRequest;
-import org.apache.http.client.params.ClientPNames;
-import org.apache.http.client.protocol.HttpClientContext;
-import org.apache.http.entity.BufferedHttpEntity;
-import org.apache.http.impl.client.DefaultHttpClient;
-import org.apache.http.impl.client.DefaultHttpRequestRetryHandler;
-import org.apache.http.impl.conn.PoolingClientConnectionManager;
-import org.apache.http.params.CoreConnectionPNames;
-import org.apache.http.protocol.HttpContext;
+import org.apache.hc.client5.http.classic.ExecChain;
+import org.apache.hc.client5.http.classic.ExecChainHandler;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.core5.http.ClassicHttpRequest;
+import org.apache.hc.core5.http.ClassicHttpResponse;
+import org.apache.hc.core5.http.HttpException;
+import org.apache.hc.core5.http.io.support.ClassicRequestBuilder;
+import org.apache.hc.core5.util.TimeValue;
+import org.apache.hc.core5.util.Timeout;
 
 /**
  * Shared Apache HttpClient for RestAssured so HTTP keep-alive reuses localhost sockets. Fabric8
  * LocalPortForward opens a Kubernetes websocket per TCP connect; a new client per request leaks
  * native threads.
  *
- * <p>RestAssured 6 still requires {@code AbstractHttpClient} ({@code DefaultHttpClient}). That
- * client synchronizes {@code execute}, so Kafka Bridge keep-alive polling uses a second instance
- * and does not block test traffic.
- *
- * <p>RestAssured does not consume the Apache entity unless a body matcher is set. Buffering the
- * entity inside {@code execute()} returns the lease to the pool.
+ * <p>RestAssured 7 uses Apache HttpClient 5 through its supported HTTP-client module. The
+ * connection manager is supplied through RestAssured's client customizer so the pool remains shared
+ * by requests while retaining the framework's limits and stale-connection handling.
  *
  * <p>Fabric8 port-forwards close idle TCP without Apache noticing. Unbounded keep-alive then reuses
  * a dead socket ({@code NoHttpResponseException}). Keep-alive is capped and idle connections are
  * closed on that same interval.
  */
-@SuppressWarnings("deprecation")
 public final class PooledRestAssured {
 
   private static final int MAX_TOTAL = 64;
@@ -66,10 +65,12 @@ public final class PooledRestAssured {
   private static final int KEEP_ALIVE_MAX_PER_ROUTE = 2;
   private static final int SO_TIMEOUT_MS = 30_000;
   private static final int CONNECT_TIMEOUT_MS = 10_000;
-  private static final long CONN_MANAGER_TIMEOUT_MS = 10_000L;
   static final int KEEP_ALIVE_MS = 3_000;
   private static final long IDLE_TIMEOUT_SECONDS = 3L;
-  private static final List<PoolingClientConnectionManager> MANAGERS = new CopyOnWriteArrayList<>();
+  private static final int MAX_RETRIES = 3;
+  private static final Set<String> RETRIABLE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "POST");
+  private static final List<PoolingHttpClientConnectionManager> MANAGERS =
+      new CopyOnWriteArrayList<>();
   private static final ScheduledExecutorService EVICTOR =
       Executors.newSingleThreadScheduledExecutor(r -> {
         Thread thread = new Thread(r, "pooled-restassured-evictor");
@@ -101,48 +102,71 @@ public final class PooledRestAssured {
 
   static int leasedCount() {
     int leased = 0;
-    for (PoolingClientConnectionManager manager : MANAGERS) {
+    for (PoolingHttpClientConnectionManager manager : MANAGERS) {
       leased += manager.getTotalStats().getLeased();
     }
     return leased;
   }
 
   private static RestAssuredConfig buildConfig(int maxTotal, int maxPerRoute) {
-    PoolingClientConnectionManager connections = new PoolingClientConnectionManager();
-    connections.setMaxTotal(maxTotal);
-    connections.setDefaultMaxPerRoute(maxPerRoute);
+    PoolingHttpClientConnectionManager connections =
+        PoolingHttpClientConnectionManagerBuilder.create()
+            .setMaxConnTotal(maxTotal)
+            .setMaxConnPerRoute(maxPerRoute)
+            .setDefaultConnectionConfig(
+                ConnectionConfig.custom()
+                    .setConnectTimeout(Timeout.ofMilliseconds(CONNECT_TIMEOUT_MS))
+                    .setSocketTimeout(Timeout.ofMilliseconds(SO_TIMEOUT_MS))
+                    .setValidateAfterInactivity(TimeValue.ofMilliseconds(KEEP_ALIVE_MS))
+                    .build())
+            .build();
     MANAGERS.add(connections);
-    DefaultHttpClient httpClient = new DefaultHttpClient(connections);
-    httpClient.getParams().setIntParameter(CoreConnectionPNames.SO_TIMEOUT, SO_TIMEOUT_MS);
-    httpClient
-        .getParams()
-        .setIntParameter(CoreConnectionPNames.CONNECTION_TIMEOUT, CONNECT_TIMEOUT_MS);
-    httpClient.getParams().setBooleanParameter(CoreConnectionPNames.STALE_CONNECTION_CHECK, true);
-    httpClient
-        .getParams()
-        .setLongParameter(ClientPNames.CONN_MANAGER_TIMEOUT, CONN_MANAGER_TIMEOUT_MS);
-    httpClient.setKeepAliveStrategy((response, context) -> KEEP_ALIVE_MS);
-    // Retry connect/stale-socket failures before bytes are sent. Bodyless DELETE
-    // is treated as idempotent by DefaultHttpRequestRetryHandler, so sent
-    // mutations are rejected here before delegating.
-    httpClient.setHttpRequestRetryHandler(new NoSentMutationRetryHandler());
-    // RestAssured does not EntityUtils.consume unless a body matcher is set, so
-    // the Apache connection stays leased. Buffering the entity consumes the
-    // stream inside execute() and still leaves the body for RestAssured.
-    httpClient.addResponseInterceptor((response, context) -> {
-      HttpEntity entity = response.getEntity();
-      if (entity != null) {
-        response.setEntity(new BufferedHttpEntity(entity));
-      }
-      connections.closeExpiredConnections();
-      connections.closeIdleConnections(KEEP_ALIVE_MS, TimeUnit.MILLISECONDS);
-    });
+
     return RestAssuredConfig.config()
         .httpClient(
             HttpClientConfig.httpClientConfig()
-                .setParam(CoreConnectionPNames.STALE_CONNECTION_CHECK, true)
-                .httpClientFactory(() -> httpClient)
+                .client(HttpClientType.APACHE5)
+                .customizeClient(
+                    HttpClientBuilder.class,
+                    builder ->
+                        builder
+                            .setConnectionManager(connections)
+                            .setKeepAliveStrategy(
+                                (response, context) -> TimeValue.ofMilliseconds(KEEP_ALIVE_MS))
+                            .addExecInterceptorFirst(
+                                "swatch-retry-on-no-response", new RetryOnNoResponse()))
                 .reuseHttpClientInstance());
+  }
+
+  /**
+   * Retries safe requests when a port-forward drops a pooled socket before the response arrives.
+   */
+  private static final class RetryOnNoResponse implements ExecChainHandler {
+
+    @Override
+    public ClassicHttpResponse execute(
+        ClassicHttpRequest request, ExecChain.Scope scope, ExecChain chain)
+        throws IOException, HttpException {
+      ClassicHttpRequest currentRequest = request;
+      for (int executionCount = 1; ; executionCount++) {
+        try {
+          return chain.proceed(currentRequest, scope);
+        } catch (IOException exception) {
+          if (executionCount >= MAX_RETRIES || !isRetriable(currentRequest)) {
+            throw exception;
+          }
+          currentRequest = ClassicRequestBuilder.copy(scope.originalRequest).build();
+        }
+      }
+    }
+
+    private static boolean isRetriable(ClassicHttpRequest request) {
+      if (!RETRIABLE_METHODS.contains(request.getMethod())) {
+        return false;
+      }
+      var entity = request.getEntity();
+      return entity == null || (entity.isRepeatable() && entity.getContentLength() == 0);
+    }
   }
 
   private static void startEvictor() {
@@ -151,51 +175,24 @@ public final class PooledRestAssured {
         IDLE_TIMEOUT_SECONDS,
         IDLE_TIMEOUT_SECONDS,
         TimeUnit.SECONDS);
-    // JVM exit is suite teardown for Surefire. RestService.stop() must not
-    // shut down these managers: other services still use the shared pool.
+    // JVM exit is suite teardown for Surefire. RestService.stop() must not shut down these
+    // managers: other services still use the shared pool.
     Runtime.getRuntime()
         .addShutdownHook(
             new Thread(PooledRestAssured::shutdownManagers, "pooled-restassured-shutdown"));
   }
 
   private static void evictIdleConnections() {
-    for (PoolingClientConnectionManager manager : MANAGERS) {
-      manager.closeExpiredConnections();
-      manager.closeIdleConnections(IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    for (PoolingHttpClientConnectionManager manager : MANAGERS) {
+      manager.closeExpired();
+      manager.closeIdle(TimeValue.ofSeconds(IDLE_TIMEOUT_SECONDS));
     }
   }
 
   private static void shutdownManagers() {
     EVICTOR.shutdownNow();
-    for (PoolingClientConnectionManager manager : MANAGERS) {
-      manager.shutdown();
-    }
-  }
-
-  /**
-   * Apache retries bodyless DELETE after send. Kafka Bridge consumer teardown and Wiremock DELETE
-   * must not be replayed.
-   */
-  static final class NoSentMutationRetryHandler extends DefaultHttpRequestRetryHandler {
-
-    private static final Set<String> MUTATIONS = Set.of("POST", "PUT", "PATCH", "DELETE");
-
-    NoSentMutationRetryHandler() {
-      super(3, false);
-    }
-
-    @Override
-    public boolean retryRequest(IOException exception, int executionCount, HttpContext context) {
-      HttpClientContext clientContext = HttpClientContext.adapt(context);
-      HttpRequest request = clientContext.getRequest();
-      if (request != null && isMutation(request) && clientContext.isRequestSent()) {
-        return false;
-      }
-      return super.retryRequest(exception, executionCount, context);
-    }
-
-    private static boolean isMutation(HttpRequest request) {
-      return MUTATIONS.contains(request.getRequestLine().getMethod());
+    for (PoolingHttpClientConnectionManager manager : MANAGERS) {
+      manager.close();
     }
   }
 }

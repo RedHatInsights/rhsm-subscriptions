@@ -86,6 +86,16 @@
       <version>${rest-assured.version}</version>
     </dependency>
     <dependency>
+      <groupId>io.rest-assured</groupId>
+      <artifactId>http-client-apache5</artifactId>
+      <version>${rest-assured.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.rest-assured</groupId>
+      <artifactId>json-path-gpath</artifactId>
+      <version>${rest-assured.version}</version>
+    </dependency>
+    <dependency>
       <groupId>com.redhat.swatch</groupId>
       <artifactId>swatch-model-usage-events</artifactId>
     </dependency>

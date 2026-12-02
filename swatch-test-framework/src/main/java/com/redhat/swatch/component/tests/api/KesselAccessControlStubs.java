@@ -20,9 +20,9 @@
  */
 package com.redhat.swatch.component.tests.api;
 
+import java.net.HttpURLConnection;
 import java.util.List;
 import java.util.Map;
-import org.apache.http.HttpStatus;
 
 /** Wiremock gRPC stubs for Kessel inventory Check used by customer-facing APIs. */
 public class KesselAccessControlStubs {
@@ -57,7 +57,7 @@ public class KesselAccessControlStubs {
                 "response",
                 Map.of(
                     "status",
-                    HttpStatus.SC_OK,
+                    HttpURLConnection.HTTP_OK,
                     "headers",
                     Map.of("Content-Type", "application/json"),
                     "jsonBody",
@@ -112,7 +112,7 @@ public class KesselAccessControlStubs {
                 "response",
                 Map.of(
                     "status",
-                    HttpStatus.SC_OK,
+                    HttpURLConnection.HTTP_OK,
                     "headers",
                     Map.of("grpc-status-name", "OK"),
                     "jsonBody",

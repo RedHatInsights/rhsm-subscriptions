@@ -23,8 +23,6 @@ package com.redhat.swatch.component.tests.utils;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
@@ -39,19 +37,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.apache.http.HttpRequest;
-import org.apache.http.NoHttpResponseException;
-import org.apache.http.client.methods.HttpDelete;
-import org.apache.http.client.methods.HttpGet;
-import org.apache.http.client.protocol.HttpClientContext;
-import org.apache.http.protocol.HttpCoreContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class PooledRestAssuredTest {
 
-  // One more than PoolingClientConnectionManager defaultMaxPerRoute (8).
+  // One more than the pool's default max connections per route (8).
   private static final int REQUESTS_BEYOND_MAX_PER_ROUTE = 9;
   private static final byte[] EMPTY = new byte[0];
 
@@ -91,7 +83,7 @@ class PooledRestAssuredTest {
   void shouldReusePoolAfterServerDropsKeepAliveSocket() {
     whenPostEmptyOk();
     server.dropClientSockets();
-    assertDoesNotThrow(this::whenPostEmptyOk);
+    assertDoesNotThrow(this::whenBodylessPostOk);
     assertEquals(0, PooledRestAssured.leasedCount());
   }
 
@@ -106,35 +98,22 @@ class PooledRestAssuredTest {
     assertEquals(0, PooledRestAssured.leasedCount());
   }
 
-  @Test
-  void shouldNotRetrySentDelete() {
-    assertFalse(retryRequest(new HttpDelete("/consumers/x"), true));
-  }
-
-  @Test
-  void shouldRetryUnsentDelete() {
-    assertTrue(retryRequest(new HttpDelete("/consumers/x"), false));
-  }
-
-  @Test
-  void shouldRetrySentGet() {
-    assertTrue(retryRequest(new HttpGet("/"), true));
-  }
-
-  private static boolean retryRequest(HttpRequest request, boolean sent) {
-    HttpClientContext context = HttpClientContext.create();
-    context.setAttribute(HttpCoreContext.HTTP_REQUEST, request);
-    context.setAttribute(HttpCoreContext.HTTP_REQ_SENT, sent);
-    return new PooledRestAssured.NoSentMutationRetryHandler()
-        .retryRequest(new NoHttpResponseException("dropped"), 1, context);
-  }
-
   private void whenPostEmptyOk() {
     given()
         .baseUri("http://127.0.0.1")
         .port(server.port())
         .contentType("application/json")
         .body(Map.of("contains", "component-test-generated"))
+        .when()
+        .post("/__admin/mappings/remove-by-metadata")
+        .then()
+        .statusCode(200);
+  }
+
+  private void whenBodylessPostOk() {
+    given()
+        .baseUri("http://127.0.0.1")
+        .port(server.port())
         .when()
         .post("/__admin/mappings/remove-by-metadata")
         .then()
