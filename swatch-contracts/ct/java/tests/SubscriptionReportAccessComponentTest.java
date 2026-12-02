@@ -31,7 +31,7 @@ import com.redhat.swatch.component.tests.utils.SwatchUtils;
 import domain.Product;
 import io.restassured.response.Response;
 import java.util.Map;
-import org.apache.http.HttpStatus;
+import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;

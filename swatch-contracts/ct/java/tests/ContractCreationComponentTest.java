@@ -36,7 +36,7 @@ import domain.Contract;
 import domain.Offering;
 import io.restassured.response.Response;
 import java.util.Map;
-import org.apache.http.HttpStatus;
+import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 
 public class ContractCreationComponentTest extends BaseContractComponentTest {

@@ -42,7 +42,7 @@ import domain.Product;
 import io.restassured.response.Response;
 import java.time.OffsetDateTime;
 import java.util.Map;
-import org.apache.http.HttpStatus;
+import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import utils.OperationalProductEventMapper;
 

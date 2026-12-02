@@ -29,7 +29,7 @@ import io.restassured.common.mapper.TypeRef;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import org.apache.http.HttpStatus;
+import org.apache.hc.core5.http.HttpStatus;
 
 public class BillableUsageSwatchService extends SwatchService {
 

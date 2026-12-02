@@ -34,7 +34,7 @@ import domain.BillingProvider;
 import domain.Contract;
 import io.restassured.response.Response;
 import java.util.Map;
-import org.apache.http.HttpStatus;
+import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

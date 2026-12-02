@@ -30,7 +30,7 @@ import com.redhat.swatch.component.tests.utils.RandomUtils;
 import com.redhat.swatch.utilization.openapi.model.OrgPreferencesRequest;
 import com.redhat.swatch.utilization.openapi.model.OrgPreferencesResponse;
 import io.restassured.response.Response;
-import org.apache.http.HttpStatus;
+import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 
 public class OrgPreferencesComponentTest extends BaseUtilizationComponentTest {

@@ -21,7 +21,7 @@
 package api;
 
 import java.util.Map;
-import org.apache.http.HttpStatus;
+import org.apache.hc.core5.http.HttpStatus;
 
 /** Wiremock stubs for Insights export-service upload and error callbacks. */
 public class ExportApiStubs {

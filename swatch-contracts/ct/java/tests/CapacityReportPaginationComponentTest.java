@@ -209,7 +209,7 @@ public class CapacityReportPaginationComponentTest extends BaseContractComponent
     assertThat(
         "Sync offering should succeed",
         service.syncOffering(sku).statusCode(),
-        equalTo(org.apache.http.HttpStatus.SC_OK));
+        equalTo(org.apache.hc.core5.http.HttpStatus.SC_OK));
 
     // Create subscription with cores capacity and custom dates
     domain.Subscription subscription =
@@ -222,6 +222,6 @@ public class CapacityReportPaginationComponentTest extends BaseContractComponent
     assertThat(
         "Creating subscription should succeed",
         service.saveSubscriptions(true, subscription).statusCode(),
-        equalTo(org.apache.http.HttpStatus.SC_OK));
+        equalTo(org.apache.hc.core5.http.HttpStatus.SC_OK));
   }
 }

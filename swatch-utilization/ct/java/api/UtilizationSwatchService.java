@@ -22,7 +22,7 @@ package api;
 
 import static com.redhat.swatch.component.tests.utils.SwatchUtils.securityHeadersWithServiceRole;
 import static com.redhat.swatch.component.tests.utils.SwatchUtils.securityHeadersWithUserRole;
-import static org.apache.http.HttpStatus.SC_OK;
+import static org.apache.hc.core5.http.HttpStatus.SC_OK;
 
 import com.redhat.swatch.component.tests.api.SwatchService;
 import com.redhat.swatch.utilization.openapi.model.OrgPreferencesRequest;

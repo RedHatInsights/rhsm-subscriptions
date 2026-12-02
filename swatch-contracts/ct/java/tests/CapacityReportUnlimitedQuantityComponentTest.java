@@ -35,7 +35,7 @@ import domain.Product;
 import domain.Subscription;
 import java.time.OffsetDateTime;
 import java.util.Map;
-import org.apache.http.HttpStatus;
+import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 
 public class CapacityReportUnlimitedQuantityComponentTest extends BaseContractComponentTest {

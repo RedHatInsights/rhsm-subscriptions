@@ -33,7 +33,7 @@ import com.redhat.swatch.component.tests.utils.RandomUtils;
 import com.redhat.swatch.contract.test.model.OfferingProductTags;
 import domain.Offering;
 import io.restassured.response.Response;
-import org.apache.http.HttpStatus;
+import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 
 public class OfferingSyncComponentTest extends BaseContractComponentTest {
