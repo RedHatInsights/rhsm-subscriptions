@@ -154,6 +154,8 @@ objects:
       - rbac
       - kessel-inventory
 
+    featureFlags: true
+
     kafkaTopics:
       - replicas: ${{KAFKA_UTILIZATION_REPLICAS}}
         partitions: ${{KAFKA_UTILIZATION_PARTITIONS}}
