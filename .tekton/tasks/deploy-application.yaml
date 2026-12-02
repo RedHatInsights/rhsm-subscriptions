@@ -138,7 +138,7 @@ spec:
           extra_args=($EXTRA_DEPLOY_ARGS $snapshot_args)
           command=(bonfire deploy
             --source=appsre
-            --ref-env "${REF_ENV:-insights-production}"
+            --ref-env "${REF_ENV:-insights-stage}"
             --namespace "$NS"
             --timeout "${DEPLOY_TIMEOUT:-900}"
             --optional-deps-method "${OPTIONAL_DEPS_METHOD:-hybrid}"

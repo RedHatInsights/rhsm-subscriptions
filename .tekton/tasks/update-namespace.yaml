@@ -54,13 +54,21 @@ spec:
         }
 
         disable_otel_collector() {
+          local patch='{"spec":{"providers":{"sidecars":{"otelCollector":{"enabled":false}}}}}'
           echo "Disabling otelCollector sidecar on ${CLOWD_ENV}"
-          oc patch clowdenvironment "${CLOWD_ENV}" \
-            -p '{"spec":{"providers":{"sidecars":{"otelCollector":{"enabled":false}}}}}' \
-            --type=merge
+          printf "  oc patch clowdenvironment %s -p '%s' --type=merge\n" "${CLOWD_ENV}" "${patch}"
+          oc patch clowdenvironment "${CLOWD_ENV}" -p "${patch}" --type=merge
+        }
+
+        enable_local_feature_flags() {
+          local patch='{"spec":{"providers":{"featureFlags":{"mode":"local","images":{"unleash":"quay.io/app-sre/unleash-server:5.6.9"}}}}}'
+          echo "Enabling local feature flags provider on ${CLOWD_ENV}"
+          printf "  oc patch clowdenvironment %s -p '%s' --type=merge\n" "${CLOWD_ENV}" "${patch}"
+          oc patch clowdenvironment "${CLOWD_ENV}" -p "${patch}" --type=merge
         }
 
         wait_for_clowd_environment "${CLOWD_ENV}"
         oc get clowdenvironment "${CLOWD_ENV}"
 
         disable_otel_collector
+        enable_local_feature_flags
