@@ -380,7 +380,7 @@ spec:
         - name: name
           value: sast-snyk-check-oci-ta
         - name: bundle
-          value: quay.io/konflux-ci/tekton-catalog/task-sast-snyk-check-oci-ta:0.5.1@sha256:bcb2129f7f4b9ec75b6b1f58209d02b238db10e81c31a9201683b43422ed4657
+          value: quay.io/konflux-ci/tekton-catalog/task-sast-snyk-check-oci-ta:0.5.2@sha256:6819ad74f3290dbcea1fcc794cc95f8a05adfb16628f9b9e1fdc1e34927957fb
         - name: kind
           value: task
         resolver: bundles
@@ -496,7 +496,7 @@ spec:
         - name: name
           value: sast-shell-check-oci-ta
         - name: bundle
-          value: quay.io/konflux-ci/tekton-catalog/task-sast-shell-check-oci-ta:0.1.2@sha256:acbd53503eaba91b9624607d0b2be13baa68a75ca4f171d29c4c2d11e4065e49
+          value: quay.io/konflux-ci/tekton-catalog/task-sast-shell-check-oci-ta:0.1.3@sha256:67f72412d26a30b55ded0572c711f097fcd8f6f2764507c355e56c739543377f
         - name: kind
           value: task
         resolver: bundles
@@ -522,7 +522,7 @@ spec:
         - name: name
           value: sast-unicode-check-oci-ta
         - name: bundle
-          value: quay.io/konflux-ci/tekton-catalog/task-sast-unicode-check-oci-ta:0.4.2@sha256:2076d006c6311697bd456ea1e363f1fe9757bc0ede45029f3bc21a47bada81fa
+          value: quay.io/konflux-ci/tekton-catalog/task-sast-unicode-check-oci-ta:0.4.3@sha256:05d88ac71e33569a70e631806980931e489dd64f3baca590464cecd9b908be6d
         - name: kind
           value: task
         resolver: bundles
