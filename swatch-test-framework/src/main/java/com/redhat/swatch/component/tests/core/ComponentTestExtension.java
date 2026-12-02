@@ -149,8 +149,9 @@ public class ComponentTestExtension
 
   @Override
   public void handleBeforeAllMethodExecutionException(
-      @NonNull ExtensionContext context, @NonNull Throwable throwable) {
+      @NonNull ExtensionContext context, @NonNull Throwable throwable) throws Throwable {
     testOnError(throwable);
+    throw throwable;
   }
 
   @Override
