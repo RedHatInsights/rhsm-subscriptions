@@ -68,7 +68,8 @@ public final class PooledRestAssured {
   static final int KEEP_ALIVE_MS = 3_000;
   private static final long IDLE_TIMEOUT_SECONDS = 3L;
   private static final int MAX_RETRIES = 3;
-  private static final Set<String> RETRIABLE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "POST");
+  private static final Set<String> RETRIABLE_METHODS =
+      Set.of("GET", "HEAD", "OPTIONS", "POST", "PUT");
   private static final List<PoolingHttpClientConnectionManager> MANAGERS =
       new CopyOnWriteArrayList<>();
   private static final ScheduledExecutorService EVICTOR =
@@ -165,7 +166,9 @@ public final class PooledRestAssured {
         return false;
       }
       var entity = request.getEntity();
-      return entity == null || (entity.isRepeatable() && entity.getContentLength() == 0);
+      return entity == null
+          || (entity.isRepeatable()
+              && ("PUT".equals(request.getMethod()) || entity.getContentLength() == 0));
     }
   }
 

@@ -88,6 +88,14 @@ class PooledRestAssuredTest {
   }
 
   @Test
+  void shouldRetryRepeatableBodyForPutAfterServerDropsSocket() {
+    whenPostEmptyOk();
+    server.dropClientSockets();
+    assertDoesNotThrow(this::whenPutWithBodyOk);
+    assertEquals(0, PooledRestAssured.leasedCount());
+  }
+
+  @Test
   void shouldOpenNewConnectionWhenIdleKeepAliveForwardDies() throws Exception {
     server.closeWithoutResponseOnReusedSocket();
     whenPostEmptyOk();
@@ -116,6 +124,18 @@ class PooledRestAssuredTest {
         .port(server.port())
         .when()
         .post("/__admin/mappings/remove-by-metadata")
+        .then()
+        .statusCode(200);
+  }
+
+  private void whenPutWithBodyOk() {
+    given()
+        .baseUri("http://127.0.0.1")
+        .port(server.port())
+        .contentType("application/json")
+        .body(Map.of("contains", "component-test-generated"))
+        .when()
+        .put("/__admin/mappings/remove-by-metadata")
         .then()
         .statusCode(200);
   }
