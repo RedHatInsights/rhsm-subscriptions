@@ -57,6 +57,7 @@ spec:
         -p rbac/NOTIFICATIONS_ENABLED=False
         -p rbac/NOTIFICATIONS_RH_ENABLED=False
         -p rbac/KAFKA_ENABLED=True
+        -p rbac/RBAC_PRINCIPAL_CONSUMER_REPLICAS=0
         -p host-inventory/GUNICORN_WORKERS=1
         -p host-inventory/GUNICORN_THREADS=1
         -p host-inventory/REPLICAS_EXPORT_SVC=0
