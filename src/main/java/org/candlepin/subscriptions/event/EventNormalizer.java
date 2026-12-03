@@ -99,7 +99,7 @@ public class EventNormalizer {
 
     // Use measurement-level tags if present, otherwise fall back to top-level tags
     Set<String> tags = !measurementTags.isEmpty() ? measurementTags : topLevelTags;
-    log.warn("Tags: {}", tags);
+    log.debug("Tags: {}", tags);
     return tags.stream()
         .flatMap(tag -> {
           // Get the metrics supported by this tag from the product configuration

@@ -251,6 +251,10 @@
       <groupId>com.redhat.swatch</groupId>
       <artifactId>swatch-model-metrics-hbi</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.redhat.swatch</groupId>
+      <artifactId>swatch-model-usage-events</artifactId>
+    </dependency>
   </dependencies>
 
   <build>

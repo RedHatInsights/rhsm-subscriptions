@@ -58,6 +58,26 @@ public class LogsVerifier {
         settings);
   }
 
+  public void assertContainsAtLeast(int expectedCount, String... expectedTextsInLogLine) {
+    AwaitilityUtils.untilAsserted(
+        () -> {
+          List<String> actualLogs = service.getLogs();
+          long matchCount =
+              actualLogs.stream()
+                  .filter(line -> Stream.of(expectedTextsInLogLine).allMatch(line::contains))
+                  .count();
+          Assertions.assertTrue(
+              matchCount >= expectedCount,
+              "Expected at least "
+                  + expectedCount
+                  + " log lines containing "
+                  + Arrays.toString(expectedTextsInLogLine)
+                  + " but found "
+                  + matchCount);
+        },
+        AwaitilitySettings.defaults());
+  }
+
   public void assertDoesNotContain(String unexpectedLog) {
     List<String> actualLogs = service.getLogs();
     Assertions.assertTrue(

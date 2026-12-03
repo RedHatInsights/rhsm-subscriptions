@@ -71,39 +71,54 @@ public class EventToUsageEventMapper {
     usageEvent.setTimestamp(event.getTimestamp());
 
     // Use EventRecord ID if available (saved to DB), otherwise use Event's event_id
-    String eventRecordId =
-        eventRecord.getEventId() != null
-            ? eventRecord.getEventId().toString()
-            : String.valueOf(event.getEventId());
+    String eventRecordId = null;
+    if (eventRecord.getEventId() != null) {
+      eventRecordId = eventRecord.getEventId().toString();
+    } else if (event.getEventId() != null) {
+      eventRecordId = event.getEventId().toString();
+    }
+
+    if (eventRecordId == null) {
+      log.warn(
+          "UsageEvent will have null eventRecordId! Both EventRecord.eventId and Event.eventId are null. "
+              + "This may cause downstream lookup failures. event={}",
+          event);
+    }
     usageEvent.setEventRecordId(eventRecordId);
 
     // Build targetHost object
     TargetHost targetHost = new TargetHost();
     targetHost.setInstanceId(event.getInstanceId());
 
-    // Get displayName (might be null instead of Optional.empty() - handle both cases)
+    // Get displayName from Optional (defensive null check for contract violations)
     Optional<String> displayNameOpt = event.getDisplayName();
     String displayName = (displayNameOpt != null) ? displayNameOpt.orElse(null) : null;
     targetHost.setDisplayName(displayName);
 
     usageEvent.setTargetHost(targetHost);
 
-    // Build measurements array
+    // Build measurement array
     List<org.candlepin.subscriptions.json.Measurement> mappedMeasurements = new ArrayList<>();
 
     if (measurementsHaveProductTags) {
       // New format: product_tag is inside each measurement, use directly
       for (org.candlepin.subscriptions.json.Measurement measurement : event.getMeasurements()) {
         if (measurement.getProductTag() != null && !measurement.getProductTag().isBlank()) {
+          // Check for null measurement values - this indicates upstream data quality issue
+          if (measurement.getValue() == null) {
+            log.warn(
+                "Skipping measurement with null value for event eventId={}, metricId={}, productTag={}",
+                event.getEventId(),
+                measurement.getMetricId(),
+                measurement.getProductTag());
+            continue;
+          }
+
           org.candlepin.subscriptions.json.Measurement mappedMeasurement =
               new org.candlepin.subscriptions.json.Measurement();
           mappedMeasurement.setProductTag(measurement.getProductTag());
           mappedMeasurement.setMetricId(measurement.getMetricId());
-
-          // Handle null values (default to 0.0 for null values)
-          Double value =
-              measurement.getValue() == null ? 0.0 : measurement.getValue().doubleValue();
-          mappedMeasurement.setValue(value);
+          mappedMeasurement.setValue(measurement.getValue().doubleValue());
           mappedMeasurements.add(mappedMeasurement);
         } else {
           log.warn("Could not find product tag for the event with an id of {}", event.getEventId());
@@ -113,15 +128,21 @@ public class EventToUsageEventMapper {
       // Old format: Cartesian product of top-level product_tag × measurements
       for (String productTag : event.getProductTag()) {
         for (org.candlepin.subscriptions.json.Measurement measurement : event.getMeasurements()) {
+          // Check for null measurement values - this indicates upstream data quality issue
+          if (measurement.getValue() == null) {
+            log.warn(
+                "Skipping measurement with null value for event eventId={}, metricId={}, productTag={}",
+                event.getEventId(),
+                measurement.getMetricId(),
+                productTag);
+            continue;
+          }
+
           org.candlepin.subscriptions.json.Measurement mappedMeasurement =
               new org.candlepin.subscriptions.json.Measurement();
           mappedMeasurement.setProductTag(productTag);
           mappedMeasurement.setMetricId(measurement.getMetricId());
-
-          // Handle null values (default to 0.0 for null values)
-          Double value =
-              measurement.getValue() == null ? 0.0 : measurement.getValue().doubleValue();
-          mappedMeasurement.setValue(value);
+          mappedMeasurement.setValue(measurement.getValue().doubleValue());
           mappedMeasurements.add(mappedMeasurement);
         }
       }
