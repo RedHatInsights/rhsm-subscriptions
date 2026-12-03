@@ -313,6 +313,47 @@ public class TallyHandlingConflictsTest extends BaseTallyComponentTest {
     }
   }
 
+  @Test
+  @TestPlanName("tally-conflicts-TC008")
+  public void testConflictingEventsWithQuotedOrgAndInstanceIds() {
+    TallyTestProducts product = RHEL_FOR_X86_ELS_PAYG;
+    String orgId = setup.orgId + "'quoted";
+    String instanceId = "instance'quoted";
+    String metricId = product.metricIds().get(0);
+    float initialValue = 10.0f;
+    float updatedValue = 25.0f;
+
+    // Given: An event with quoted org and instance IDs is stored
+    stubRbacAccessForOrg(orgId);
+    service.createOptInConfig(orgId);
+    createEventForProduct(setup.start, product, metricId, initialValue, orgId, instanceId);
+    service.performHourlyTallyForOrg(orgId);
+    double initialHourly =
+        awaitHourlyTallySum(
+            orgId,
+            product.productTag(),
+            metricId,
+            setup.start,
+            setup.start.plusHours(1),
+            initialValue);
+    assertEquals(initialValue, initialHourly, 0.0001, "Initial hourly tally should be 10");
+
+    // When: A conflicting event with the same key updates the measurement
+    createEventForProduct(setup.start, product, metricId, updatedValue, orgId, instanceId);
+    service.performHourlyTallyForOrg(orgId);
+
+    // Then: The stored event is found by the conflict query and the tally reflects its update
+    double updatedHourly =
+        awaitHourlyTallySum(
+            orgId,
+            product.productTag(),
+            metricId,
+            setup.start,
+            setup.start.plusHours(1),
+            updatedValue);
+    assertEquals(updatedValue, updatedHourly, 0.0001, "Hourly tally should reflect the update");
+  }
+
   // --- Given helper methods ---
 
   private TestSetup setupTest() {
@@ -328,10 +369,20 @@ public class TallyHandlingConflictsTest extends BaseTallyComponentTest {
 
   private void createEventForProduct(
       OffsetDateTime timestamp, TallyTestProducts product, String metricId, float value) {
+    createEventForProduct(timestamp, product, metricId, value, setup.orgId, setup.instanceId);
+  }
+
+  private void createEventForProduct(
+      OffsetDateTime timestamp,
+      TallyTestProducts product,
+      String metricId,
+      float value,
+      String orgId,
+      String instanceId) {
     Event event =
         helpers.createPaygEventWithTimestamp(
-            setup.orgId,
-            setup.instanceId,
+            orgId,
+            instanceId,
             timestamp.toString(),
             UUID.randomUUID().toString(),
             metricId,
@@ -339,7 +390,7 @@ public class TallyHandlingConflictsTest extends BaseTallyComponentTest {
             product.productId(),
             product.productTag());
 
-    event.setDisplayName(Optional.of(setup.instanceId));
+    event.setDisplayName(Optional.of(instanceId));
 
     kafkaBridge.produceKafkaMessage(SWATCH_SERVICE_INSTANCE_INGRESS, event);
   }
