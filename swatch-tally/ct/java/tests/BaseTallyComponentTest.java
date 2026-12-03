@@ -121,7 +121,7 @@ public class BaseTallyComponentTest {
    *
    * @param customOrgId the organization ID to stub access for
    */
-  protected void stubRbacAccessForOrg(String customOrgId) {
+  protected static void stubRbacAccessForOrg(String customOrgId) {
     String identityHeader = SwatchUtils.createUserIdentityHeader(customOrgId);
     wiremock
         .forRbacAccessControl()

@@ -70,6 +70,7 @@ class TallyInstancesBillingAccountIdsTest extends BaseTallyComponentTest {
   @BeforeAll
   static void setupEvents() {
     testOrgId = RandomUtils.generateRandom();
+    stubRbacAccessForOrg(testOrgId);
     final String metricId = RHEL_FOR_X86_ELS_PAYG.metricIds().get(0);
     final OffsetDateTime eventTime = OffsetDateTime.now(ZoneOffset.UTC).minusHours(1);
     final OffsetDateTime eventHour =
