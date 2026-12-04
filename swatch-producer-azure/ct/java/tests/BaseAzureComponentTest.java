@@ -32,11 +32,13 @@ import com.redhat.swatch.component.tests.api.KafkaBridgeService;
 import com.redhat.swatch.component.tests.api.Quarkus;
 import com.redhat.swatch.component.tests.api.SwatchService;
 import com.redhat.swatch.component.tests.api.Wiremock;
-import com.redhat.swatch.component.tests.utils.DurationUtils;
 import com.redhat.swatch.component.tests.utils.RandomUtils;
 import domain.Product;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import org.candlepin.subscriptions.billable.usage.BillableUsage.ErrorCode;
 import org.candlepin.subscriptions.billable.usage.BillableUsage.Status;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
@@ -90,8 +92,40 @@ public class BaseAzureComponentTest {
    */
   protected OffsetDateTime snapshotOutsideAzureUsageWindow() {
     var usageWindow =
-        DurationUtils.parse(service.getProperty("AZURE_MARKETPLACE_USAGE_WINDOW", "96h"));
+        parseConfiguredDuration(service.getProperty("AZURE_MARKETPLACE_USAGE_WINDOW", "96h"));
     return OffsetDateTime.now(ZoneOffset.UTC).minus(usageWindow).minusHours(1);
+  }
+
+  private static final Pattern SIMPLE_DURATION =
+      Pattern.compile("([+-]?\\d+)(ms|[smhd])?", Pattern.CASE_INSENSITIVE);
+
+  /**
+   * Parses a duration the way the producer's Quarkus configuration converts it: a bare number
+   * is seconds, an integer with a unit suffix (ms, s, m, h, d) uses that unit, and anything
+   * else is parsed as an ISO-8601 duration.
+   */
+  private static Duration parseConfiguredDuration(String value) {
+    var matcher = SIMPLE_DURATION.matcher(value.trim());
+    if (matcher.matches()) {
+      var amount = Long.parseLong(matcher.group(1));
+      var unit = matcher.group(2) == null ? "" : matcher.group(2).toLowerCase(Locale.ROOT);
+      switch (unit) {
+        case "ms":
+          return Duration.ofMillis(amount);
+        case "m":
+          return Duration.ofMinutes(amount);
+        case "h":
+          return Duration.ofHours(amount);
+        case "d":
+          return Duration.ofDays(amount);
+        case "s":
+        case "":
+          return Duration.ofSeconds(amount);
+        default:
+          throw new IllegalArgumentException("Invalid duration: " + value);
+      }
+    }
+    return Duration.parse(value.trim());
   }
 
   protected BillableUsageAggregate assertStatus(
