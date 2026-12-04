@@ -33,7 +33,12 @@ import java.util.Map;
 import org.apache.http.HttpStatus;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.BeforeParameterizedClassInvocation;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class InstancesAccessComponentTest extends BaseTallyComponentTest {
@@ -50,106 +55,119 @@ class InstancesAccessComponentTest extends BaseTallyComponentTest {
     unleash.disableKesselRbac();
   }
 
-  @ParameterizedTest(name = "authorizationModel={0}")
+  @Nested
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+  @ParameterizedClass(name = "authorizationModel={0}")
   @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-parity-TC001")
-  void shouldAllowInstancesWhenAdminAccessGranted(AuthorizationModel authorizationModel) {
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenUserHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
+  class AuthorizationModelTests {
 
-    Response response = whenGetInstances(requestHeaders);
+    @Parameter AuthorizationModel authorizationModel;
 
-    thenResponseStatusIs(response, HttpStatus.SC_OK);
-  }
+    @BeforeParameterizedClassInvocation
+    void setAuthorizationModel() {
+      if (authorizationModel == AuthorizationModel.KESSEL) {
+        unleash.enableKesselRbac();
+      } else {
+        unleash.disableKesselRbac();
+      }
+    }
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-parity-TC003")
-  void shouldAllowInstancesWhenReaderAccessGranted(AuthorizationModel authorizationModel) {
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenUserHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_READER);
+    @Test
+    @TestPlanName("rbac-parity-TC001")
+    void shouldAllowInstancesWhenAdminAccessGranted() {
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenUserHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
 
-    Response response = whenGetInstances(requestHeaders);
+      Response response = whenGetInstances(requestHeaders);
 
-    thenResponseStatusIs(response, HttpStatus.SC_OK);
-  }
+      thenResponseStatusIs(response, HttpStatus.SC_OK);
+    }
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-parity-TC005")
-  void shouldDenyInstancesWhenAccessDenied(AuthorizationModel authorizationModel) {
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenUserHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.DENIED);
+    @Test
+    @TestPlanName("rbac-parity-TC003")
+    void shouldAllowInstancesWhenReaderAccessGranted() {
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenUserHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_READER);
 
-    Response response = whenGetInstances(requestHeaders);
+      Response response = whenGetInstances(requestHeaders);
 
-    thenResponseStatusIs(response, HttpStatus.SC_FORBIDDEN);
-  }
+      thenResponseStatusIs(response, HttpStatus.SC_OK);
+    }
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-parity-TC006")
-  void shouldAllowInstancesWhenServiceAccountAdminAccessGranted(
-      AuthorizationModel authorizationModel) {
-    String clientId = RandomUtils.generateRandom();
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenServiceAccountHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
+    @Test
+    @TestPlanName("rbac-parity-TC005")
+    void shouldDenyInstancesWhenAccessDenied() {
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenUserHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.DENIED);
 
-    Response response = whenGetInstances(requestHeaders);
+      Response response = whenGetInstances(requestHeaders);
 
-    thenResponseStatusIs(response, HttpStatus.SC_OK);
-  }
+      thenResponseStatusIs(response, HttpStatus.SC_FORBIDDEN);
+    }
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-parity-TC006")
-  void shouldAllowInstancesWhenServiceAccountReaderAccessGranted(
-      AuthorizationModel authorizationModel) {
-    String clientId = RandomUtils.generateRandom();
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenServiceAccountHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_READER);
+    @Test
+    @TestPlanName("rbac-parity-TC006")
+    void shouldAllowInstancesWhenServiceAccountAdminAccessGranted() {
+      String clientId = RandomUtils.generateRandom();
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenServiceAccountHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
 
-    Response response = whenGetInstances(requestHeaders);
+      Response response = whenGetInstances(requestHeaders);
 
-    thenResponseStatusIs(response, HttpStatus.SC_OK);
-  }
+      thenResponseStatusIs(response, HttpStatus.SC_OK);
+    }
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-parity-TC007")
-  void shouldDenyInstancesWhenServiceAccountAccessDenied(AuthorizationModel authorizationModel) {
-    String clientId = RandomUtils.generateRandom();
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenServiceAccountHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.DENIED);
+    @Test
+    @TestPlanName("rbac-parity-TC007")
+    void shouldAllowInstancesWhenServiceAccountReaderAccessGranted() {
+      String clientId = RandomUtils.generateRandom();
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenServiceAccountHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_READER);
 
-    Response response = whenGetInstances(requestHeaders);
+      Response response = whenGetInstances(requestHeaders);
 
-    thenResponseStatusIs(response, HttpStatus.SC_FORBIDDEN);
-  }
+      thenResponseStatusIs(response, HttpStatus.SC_OK);
+    }
 
-  private Response whenGetInstances(Map<String, String> requestHeaders) {
-    return service.getInstancesByProductWithHeaders(PRODUCT_TAG, requestHeaders);
+    @Test
+    @TestPlanName("rbac-parity-TC008")
+    void shouldDenyInstancesWhenServiceAccountAccessDenied() {
+      String clientId = RandomUtils.generateRandom();
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenServiceAccountHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.DENIED);
+
+      Response response = whenGetInstances(requestHeaders);
+
+      thenResponseStatusIs(response, HttpStatus.SC_FORBIDDEN);
+    }
+
+    private Response whenGetInstances(Map<String, String> requestHeaders) {
+      return service.getInstancesByProductWithHeaders(PRODUCT_TAG, requestHeaders);
+    }
   }
 
   private void thenResponseStatusIs(Response response, int expectedStatus) {
-    assertEquals(expectedStatus, response.statusCode());
+    assertEquals(
+        expectedStatus,
+        response.statusCode(),
+        () -> "Unexpected response body: " + response.asString());
   }
 }

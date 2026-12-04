@@ -20,7 +20,6 @@
  */
 package utils;
 
-import api.TallyUnleashService;
 import api.TallyWiremockService;
 import com.redhat.swatch.component.tests.api.AuthorizationModel;
 import com.redhat.swatch.component.tests.api.SubscriptionsAccessLevel;
@@ -28,13 +27,10 @@ import com.redhat.swatch.component.tests.api.SubscriptionsAccessLevel;
 /** Helper methods to create security headers for tally/api rbac component tests. */
 public class RbacAccessTestHelper {
 
-  private final TallyUnleashService unleash;
   private final TallyWiremockService wiremock;
   private final String orgId;
 
-  public RbacAccessTestHelper(
-      TallyUnleashService unleash, TallyWiremockService wiremock, String orgId) {
-    this.unleash = unleash;
+  public RbacAccessTestHelper(TallyWiremockService wiremock, String orgId) {
     this.wiremock = wiremock;
     this.orgId = orgId;
   }
@@ -45,11 +41,9 @@ public class RbacAccessTestHelper {
       String identityHeader,
       SubscriptionsAccessLevel accessLevel) {
     if (authorizationModel == AuthorizationModel.KESSEL) {
-      unleash.enableKesselRbac();
       wiremock.forKesselAccessControl().stubDefaultWorkspace(orgId);
       wiremock.forKesselAccessControl().stubSubscriptionsAccess(userId, accessLevel);
     } else {
-      unleash.disableKesselRbac();
       wiremock.forRbacAccessControl().stubSubscriptionsAccess(identityHeader, accessLevel);
     }
   }
@@ -60,11 +54,9 @@ public class RbacAccessTestHelper {
       String identityHeader,
       SubscriptionsAccessLevel accessLevel) {
     if (authorizationModel == AuthorizationModel.KESSEL) {
-      unleash.enableKesselRbac();
       wiremock.forKesselAccessControl().stubDefaultWorkspace(orgId);
       wiremock.forKesselAccessControl().stubSubscriptionsAccess(clientId, accessLevel);
     } else {
-      unleash.disableKesselRbac();
       wiremock.forRbacAccessControl().stubSubscriptionsAccess(identityHeader, accessLevel);
     }
   }
@@ -75,11 +67,9 @@ public class RbacAccessTestHelper {
       String identityHeader,
       SubscriptionsAccessLevel accessLevel) {
     if (authorizationModel == AuthorizationModel.KESSEL) {
-      unleash.enableKesselRbac();
       wiremock.forKesselAccessControl().stubDefaultWorkspace(orgId);
       wiremock.forKesselAccessControl().stubSubscriptionsAccess(email, accessLevel);
     } else {
-      unleash.disableKesselRbac();
       wiremock.forRbacAccessControl().stubSubscriptionsAccess(identityHeader, accessLevel);
     }
   }
@@ -89,11 +79,9 @@ public class RbacAccessTestHelper {
       String identityHeader,
       SubscriptionsAccessLevel accessLevel) {
     if (authorizationModel == AuthorizationModel.KESSEL) {
-      unleash.enableKesselRbac();
       wiremock.forKesselAccessControl().stubDefaultWorkspace(orgId);
       wiremock.forKesselAccessControl().stubSubscriptionsAccess(orgId, accessLevel);
     } else {
-      unleash.disableKesselRbac();
       wiremock.forRbacAccessControl().stubSubscriptionsAccess(identityHeader, accessLevel);
     }
   }

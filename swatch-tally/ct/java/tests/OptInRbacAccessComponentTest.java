@@ -34,7 +34,12 @@ import java.util.Map;
 import org.apache.http.HttpStatus;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.BeforeParameterizedClassInvocation;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class OptInRbacAccessComponentTest extends BaseTallyComponentTest {
@@ -49,136 +54,149 @@ class OptInRbacAccessComponentTest extends BaseTallyComponentTest {
     unleash.disableKesselRbac();
   }
 
-  @ParameterizedTest(name = "authorizationModel={0}")
+  @Nested
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+  @ParameterizedClass(name = "authorizationModel={0}")
   @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-optin-TC001")
-  void shouldAllowOptInWhenUserHasAdminAccess(AuthorizationModel authorizationModel) {
-    // Given: User with admin permission
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenUserHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
+  class AuthorizationModelTests {
 
-    // When/Then: All operations succeed
-    assertOptInEndpointsSucceed(requestHeaders);
-  }
+    @Parameter AuthorizationModel authorizationModel;
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-optin-TC002")
-  void shouldAllowOptInWhenUserHasReaderAccess(AuthorizationModel authorizationModel) {
-    // Given: User with reader permission
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenUserHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_READER);
+    @BeforeParameterizedClassInvocation
+    void setAuthorizationModel() {
+      if (authorizationModel == AuthorizationModel.KESSEL) {
+        unleash.enableKesselRbac();
+      } else {
+        unleash.disableKesselRbac();
+      }
+    }
 
-    // When/Then: All operations succeed
-    assertOptInEndpointsSucceed(requestHeaders);
-  }
+    @Test
+    @TestPlanName("rbac-optin-TC001")
+    void shouldAllowOptInWhenUserHasAdminAccess() {
+      // Given: User with admin permission
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenUserHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-optin-TC003")
-  void shouldDenyOptInWhenUserHasNoAccess(AuthorizationModel authorizationModel) {
-    // Given: User with no permissions
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenUserHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.DENIED);
+      // When/Then: All operations succeed
+      assertOptInEndpointsSucceed(requestHeaders);
+    }
 
-    // When/Then: All operations fail (forbidden)
-    assertOptInEndpointsForbidden(requestHeaders);
-  }
+    @Test
+    @TestPlanName("rbac-optin-TC002")
+    void shouldAllowOptInWhenUserHasReaderAccess() {
+      // Given: User with reader permission
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenUserHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_READER);
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-optin-TC004")
-  void shouldAllowOptInWhenServiceAccountHasAdminAccess(AuthorizationModel authorizationModel) {
-    // Given: ServiceAccount with admin permission
-    String clientId = RandomUtils.generateRandom();
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenServiceAccountHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
+      // When/Then: All operations succeed
+      assertOptInEndpointsSucceed(requestHeaders);
+    }
 
-    // When/Then: All operations succeed
-    assertOptInEndpointsSucceed(requestHeaders);
-  }
+    @Test
+    @TestPlanName("rbac-optin-TC003")
+    void shouldDenyOptInWhenUserHasNoAccess() {
+      // Given: User with no permissions
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithUserRole(orgId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenUserHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.DENIED);
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-optin-TC005")
-  void shouldAllowOptInWhenServiceAccountHasReaderAccess(AuthorizationModel authorizationModel) {
-    // Given: ServiceAccount with reader permission
-    String clientId = RandomUtils.generateRandom();
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenServiceAccountHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_READER);
+      // When/Then: All operations fail (forbidden)
+      assertOptInEndpointsForbidden(requestHeaders);
+    }
 
-    // When/Then: All operations succeed
-    assertOptInEndpointsSucceed(requestHeaders);
-  }
+    @Test
+    @TestPlanName("rbac-optin-TC004")
+    void shouldAllowOptInWhenServiceAccountHasAdminAccess() {
+      // Given: ServiceAccount with admin permission
+      String clientId = RandomUtils.generateRandom();
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenServiceAccountHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-optin-TC006")
-  void shouldDenyOptInWhenServiceAccountHasNoAccess(AuthorizationModel authorizationModel) {
-    // Given: ServiceAccount with no permissions
-    String clientId = RandomUtils.generateRandom();
-    String userId = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenServiceAccountHasSubscriptionsAccess(
-        authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.DENIED);
+      // When/Then: All operations succeed
+      assertOptInEndpointsSucceed(requestHeaders);
+    }
 
-    // When/Then: All operations fail (forbidden)
-    assertOptInEndpointsForbidden(requestHeaders);
-  }
+    @Test
+    @TestPlanName("rbac-optin-TC005")
+    void shouldAllowOptInWhenServiceAccountHasReaderAccess() {
+      // Given: ServiceAccount with reader permission
+      String clientId = RandomUtils.generateRandom();
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenServiceAccountHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.GRANTED_READER);
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-optin-TC007")
-  void shouldDenyOptInForAssociateIdentity(AuthorizationModel authorizationModel) {
-    // Given: Associate identity
-    String email = RandomUtils.generateRandom();
-    var requestHeaders = SwatchUtils.securityHeadersWithAssociate(orgId, email);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenAssociateHasSubscriptionsAccess(
-        authorizationModel, email, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
+      // When/Then: All operations succeed
+      assertOptInEndpointsSucceed(requestHeaders);
+    }
 
-    // When/Then: All operations fail (forbidden)
-    assertOptInEndpointsForbidden(requestHeaders);
-  }
+    @Test
+    @TestPlanName("rbac-optin-TC006")
+    void shouldDenyOptInWhenServiceAccountHasNoAccess() {
+      // Given: ServiceAccount with no permissions
+      String clientId = RandomUtils.generateRandom();
+      String userId = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithServiceAccount(orgId, clientId, userId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenServiceAccountHasSubscriptionsAccess(
+          authorizationModel, userId, identityHeader, SubscriptionsAccessLevel.DENIED);
 
-  @ParameterizedTest(name = "authorizationModel={0}")
-  @EnumSource(AuthorizationModel.class)
-  @TestPlanName("rbac-optin-TC008")
-  void shouldDenyOptInForX509Identity(AuthorizationModel authorizationModel) {
-    // Given: X509 identity
-    var requestHeaders = SwatchUtils.securityHeadersWithServiceRole(orgId);
-    String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
-    rbacHelper.givenX509HasSubscriptionsAccess(
-        authorizationModel, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
+      // When/Then: All operations fail (forbidden)
+      assertOptInEndpointsForbidden(requestHeaders);
+    }
 
-    // When/Then: All operations fail (forbidden)
-    assertOptInEndpointsForbidden(requestHeaders);
-  }
+    @Test
+    @TestPlanName("rbac-optin-TC007")
+    void shouldDenyOptInForAssociateIdentity() {
+      // Given: Associate identity
+      String email = RandomUtils.generateRandom();
+      var requestHeaders = SwatchUtils.securityHeadersWithAssociate(orgId, email);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenAssociateHasSubscriptionsAccess(
+          authorizationModel, email, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
 
-  private void assertOptInEndpointsSucceed(Map<String, String> requestHeaders) {
-    assertOptInEndpointsReturn(
-        requestHeaders, HttpStatus.SC_OK, HttpStatus.SC_OK, HttpStatus.SC_NO_CONTENT);
-  }
+      // When/Then: All operations fail (forbidden)
+      assertOptInEndpointsForbidden(requestHeaders);
+    }
 
-  private void assertOptInEndpointsForbidden(Map<String, String> requestHeaders) {
-    assertOptInEndpointsReturn(
-        requestHeaders, HttpStatus.SC_FORBIDDEN, HttpStatus.SC_FORBIDDEN, HttpStatus.SC_FORBIDDEN);
+    @Test
+    @TestPlanName("rbac-optin-TC008")
+    void shouldDenyOptInForX509Identity() {
+      // Given: X509 identity
+      var requestHeaders = SwatchUtils.securityHeadersWithServiceRole(orgId);
+      String identityHeader = requestHeaders.get(X_RH_IDENTITY_HEADER);
+      rbacHelper.givenX509HasSubscriptionsAccess(
+          authorizationModel, identityHeader, SubscriptionsAccessLevel.GRANTED_ADMIN);
+
+      // When/Then: All operations fail (forbidden)
+      assertOptInEndpointsForbidden(requestHeaders);
+    }
+
+    private void assertOptInEndpointsSucceed(Map<String, String> requestHeaders) {
+      assertOptInEndpointsReturn(
+          requestHeaders, HttpStatus.SC_OK, HttpStatus.SC_OK, HttpStatus.SC_NO_CONTENT);
+    }
+
+    private void assertOptInEndpointsForbidden(Map<String, String> requestHeaders) {
+      assertOptInEndpointsReturn(
+          requestHeaders,
+          HttpStatus.SC_FORBIDDEN,
+          HttpStatus.SC_FORBIDDEN,
+          HttpStatus.SC_FORBIDDEN);
+    }
   }
 
   private void assertOptInEndpointsReturn(
