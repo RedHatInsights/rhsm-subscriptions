@@ -151,6 +151,21 @@ This test plan covers the core tally processing pipeline:
 - **Expected Result**:
     - Shared instance identity does not cross-contaminate PAYG and traditional non-PAYG tally contributions; each product retains its own measurements after reconcile
 
+**tally-conflicts-TC008 - Conflict lookup handles quoted org and instance IDs**
+
+- **Description**: Verify that conflicting PAYG events with quotes in `org_id` and `instance_id` are resolved and tallied through Swatch event ingestion
+- **Setup**:
+    - Organization is opted in
+    - PAYG events use the same quoted organization ID, quoted `instance_id`, timestamp, product, and metric
+- **Action**:
+    - Publish an initial event with measurement value A
+    - Publish a conflicting event with measurement value B
+    - Run hourly tally
+- **Verification**:
+    - Hourly total equals B rather than A + B
+- **Expected Result**:
+    - The conflict query matches the existing event when `org_id` and `instance_id` contain quotes, and the update is tallied
+
 ## Product Tag and Metric Filtering
 
 **tally-product-filter-TC001 - Mixed PAYG and TRADITIONAL tags filtered correctly**
