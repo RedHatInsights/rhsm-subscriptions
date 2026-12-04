@@ -502,9 +502,3 @@ Java component tests verify the status and error code on the billable-usage stat
   - The status is failed with errorCode=unknown.
   - swatch_azure_marketplace_batch_rejected_total increases once after four Azure requests; swatch_azure_marketplace_batch_accepted_total does not increase.
   - swatch_producer_metered_total increases by totalValue / billingFactor with status=failed and error_code=unknown.
-
-## Post-release verification
-
-After release, sample Azure Marketplace outcomes with dry run disabled. Join the Marketplace response logs to the emitted billable-usage status by aggregateId. Use the Marketplace usage event ID or request ID when available to correlate the Azure outcome, and use the status record's remittance UUIDs to locate the persisted remittances.
-
-Record the final Azure outcome and the emitted and persisted status and error code. Verify Accepted and Duplicate produce `SUCCEEDED`, explicit rejection produces `FAILED` with the mapped error code, and exhausted HTTP 429 retries produce `FAILED` with `marketplace_rate_limit`.
