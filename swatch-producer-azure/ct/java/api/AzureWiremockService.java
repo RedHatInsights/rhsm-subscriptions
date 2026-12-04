@@ -35,6 +35,8 @@ public class AzureWiremockService extends WiremockService {
   private static final String AZURE_PLAN_ID = "azure-plan-id";
   private static final String AZURE_OFFER_ID = "azureProductCode";
   private static final String AZURE_USAGE_EVENT_PATH = "/mock/azure/api/usageEvent";
+  private static final String AZURE_USAGE_CONTEXT_PATH =
+      "/mock/contractApi/api/swatch-contracts/internal/subscriptions/azureUsageContext";
 
   public void setupAzureUsageContext(String azureResourceId, String billingAccountId) {
     // 1. Setup Azure Usage Context endpoint (similar to create_get_azure_usage_context_wiremock)
@@ -43,37 +45,17 @@ public class AzureWiremockService extends WiremockService {
             "billing_account_id", billingAccountId,
             "azureResourceId", azureResourceId,
             "planId", AZURE_PLAN_ID,
-            "azureOfferId", AZURE_OFFER_ID);
-    given()
-        .contentType("application/json")
-        .body(
-            Map.of(
-                "request",
-                Map.of(
-                    "method",
-                    "GET",
-                    "urlPathPattern",
-                    "/mock/contractApi/api/swatch-contracts/internal/subscriptions/azureUsageContext.*",
-                    "queryParameters",
-                    Map.of("azureAccountId", Map.of("equalTo", billingAccountId))),
-                "response",
-                Map.of(
-                    "status",
-                    200,
-                    "headers",
-                    Map.of("Content-Type", "application/json"),
-                    "jsonBody",
-                    contextData),
-                // the default mapping defined in config/wiremock uses priority 10,
-                // so we need an higher priority here.
-                "priority",
-                9,
-                "metadata",
-                getMetadataTags()))
-        .when()
-        .post("/__admin/mappings")
-        .then()
-        .statusCode(201);
+            "azureOfferId", AZURE_OFFER_ID,
+            "clientId", "test");
+    setupAzureUsageContextResponse(
+        billingAccountId,
+        Map.of(
+            "status",
+            200,
+            "headers",
+            Map.of("Content-Type", "application/json"),
+            "jsonBody",
+            contextData));
     // 2. Setup Azure OAuth Token endpoint (similar to create_get_azure_oauth_token_wiremock)
     setupAzureOAuthToken();
     // 3. Setup Azure Send Usage endpoint (similar to create_send_azure_usage_wiremock)
@@ -81,6 +63,24 @@ public class AzureWiremockService extends WiremockService {
   }
 
   public void setupAzureUsageContextToReturnSubscriptionNotFound(String billingAccountId) {
+    setupAzureUsageContextResponse(billingAccountId, Map.of("status", 404));
+    setupAzureOAuthToken();
+  }
+
+  public void setupAzureUsageContextError(
+      String billingAccountId, int status, Map<String, String> errorBody) {
+    setupAzureUsageContextResponse(
+        billingAccountId,
+        Map.of(
+            "status",
+            status,
+            "headers",
+            Map.of("Content-Type", "application/json"),
+            "jsonBody",
+            errorBody));
+  }
+
+  private void setupAzureUsageContextResponse(String billingAccountId, Map<String, ?> response) {
     given()
         .contentType("application/json")
         .body(
@@ -90,11 +90,11 @@ public class AzureWiremockService extends WiremockService {
                     "method",
                     "GET",
                     "urlPathPattern",
-                    "/mock/contractApi/api/swatch-contracts/internal/subscriptions/azureUsageContext.*",
+                    AZURE_USAGE_CONTEXT_PATH + ".*",
                     "queryParameters",
                     Map.of("azureAccountId", Map.of("equalTo", billingAccountId))),
                 "response",
-                Map.of("status", 404),
+                response,
                 // the default mapping defined in config/wiremock uses priority 10,
                 // so we need a higher priority here.
                 "priority",
@@ -105,8 +105,34 @@ public class AzureWiremockService extends WiremockService {
         .post("/__admin/mappings")
         .then()
         .statusCode(201);
-    // Only setup OAuth for error case (no usage endpoint needed)
-    setupAzureOAuthToken();
+  }
+
+  public void setupAzureMarketplaceError(String azureResourceId, int status) {
+    given()
+        .contentType("application/json")
+        .body(
+            Map.of(
+                "request",
+                Map.of(
+                    "method",
+                    "POST",
+                    "urlPath",
+                    AZURE_USAGE_EVENT_PATH,
+                    "bodyPatterns",
+                    List.of(
+                        Map.of(
+                            "matchesJsonPath",
+                            Map.of("expression", "$.resourceId", "equalTo", azureResourceId)))),
+                "response",
+                Map.of("status", status),
+                "priority",
+                1,
+                "metadata",
+                getMetadataTags()))
+        .when()
+        .post("/__admin/mappings")
+        .then()
+        .statusCode(201);
   }
 
   public void verifyAzureUsage(
@@ -187,6 +213,10 @@ public class AzureWiremockService extends WiremockService {
 
   public int countAzureUsageRequests() {
     return countRequests(AZURE_USAGE_EVENT_PATH);
+  }
+
+  public int countAzureUsageContextRequests() {
+    return countRequests(AZURE_USAGE_CONTEXT_PATH);
   }
 
   public void verifyNoAzureUsage() {

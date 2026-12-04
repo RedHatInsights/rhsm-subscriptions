@@ -158,6 +158,22 @@ class BillableUsageConsumerTest {
   }
 
   @Test
+  void shouldReportSubscriptionNotFoundWhenContractsReturnsNoContext() throws ApiException {
+    when(contractsApi.getAzureMarketplaceContext(any(), any(), any(), any(), any(), any()))
+        .thenReturn(null);
+
+    consumer.process(BASILISK_INSTANCE_HOURS_RECORD);
+
+    verify(statusProducer)
+        .emitStatus(
+            argThat(usage ->
+                BillableUsage.Status.FAILED.equals(usage.getStatus())
+                    && BillableUsage.ErrorCode.SUBSCRIPTION_NOT_FOUND.equals(
+                        usage.getErrorCode())));
+    verifyNoInteractions(marketplaceService);
+  }
+
+  @Test
   void shouldInactiveErrorCodeIfSnapshotDateIsOutOfTheTimeWindow() throws ApiException {
     when(contractsApi.getAzureMarketplaceContext(any(), any(), any(), any(), any(), any()))
         .thenThrow(new SubscriptionCanNotBeDeterminedException(null));

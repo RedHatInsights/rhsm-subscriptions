@@ -21,11 +21,16 @@
 package api;
 
 import com.redhat.swatch.component.tests.api.DefaultMessageValidator;
-import org.candlepin.subscriptions.billable.usage.BillableUsage;
+import java.util.UUID;
 import org.candlepin.subscriptions.billable.usage.BillableUsage.Status;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
 
 public class MessageValidators {
+
+  public static DefaultMessageValidator<BillableUsageAggregate> aggregateMatches(UUID aggregateId) {
+    return new DefaultMessageValidator<>(
+        aggregate -> aggregateId.equals(aggregate.getAggregateId()), BillableUsageAggregate.class);
+  }
 
   public static DefaultMessageValidator<BillableUsageAggregate> aggregateMatches(
       String billingAccountId, Status status) {
@@ -38,15 +43,5 @@ public class MessageValidators {
 
   public static DefaultMessageValidator<BillableUsageAggregate> alwaysMatch() {
     return new DefaultMessageValidator<>(agg -> true, BillableUsageAggregate.class);
-  }
-
-  public static DefaultMessageValidator<BillableUsageAggregate> aggregateFailure(
-      String billingAccountId, BillableUsage.ErrorCode errorCode) {
-    return new DefaultMessageValidator<>(
-        agg ->
-            billingAccountId.equals(agg.getAggregateKey().getBillingAccountId())
-                && Status.FAILED.equals(agg.getStatus())
-                && errorCode.equals(agg.getErrorCode()),
-        BillableUsageAggregate.class);
   }
 }

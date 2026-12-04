@@ -20,9 +20,12 @@
  */
 package tests;
 
+import static api.AzureTestHelper.createUsageAggregate;
 import static com.redhat.swatch.component.tests.utils.Topics.BILLABLE_USAGE_STATUS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import api.AzureWiremockService;
+import api.MessageValidators;
 import com.redhat.swatch.component.tests.api.ComponentTest;
 import com.redhat.swatch.component.tests.api.KafkaBridge;
 import com.redhat.swatch.component.tests.api.KafkaBridgeService;
@@ -30,6 +33,10 @@ import com.redhat.swatch.component.tests.api.Quarkus;
 import com.redhat.swatch.component.tests.api.SwatchService;
 import com.redhat.swatch.component.tests.api.Wiremock;
 import com.redhat.swatch.component.tests.utils.RandomUtils;
+import domain.Product;
+import org.candlepin.subscriptions.billable.usage.BillableUsage.ErrorCode;
+import org.candlepin.subscriptions.billable.usage.BillableUsage.Status;
+import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
 import org.junit.jupiter.api.BeforeEach;
 
 @ComponentTest(name = "swatch-producer-azure")
@@ -53,5 +60,21 @@ public class BaseAzureComponentTest {
     orgId = RandomUtils.generateRandom();
     billingAccountId = RandomUtils.generateRandom();
     azureResourceId = RandomUtils.generateRandom();
+  }
+
+  protected BillableUsageAggregate givenAzureUsage() {
+    var product = Product.RHEL_FOR_X86_ELS_PAYG_ADDON;
+    return createUsageAggregate(
+        product.getName(), billingAccountId, product.getFirstMetric().getId(), 2.0, orgId);
+  }
+
+  protected BillableUsageAggregate assertStatus(
+      BillableUsageAggregate usage, Status expectedStatus, ErrorCode expectedErrorCode) {
+    var status =
+        kafkaBridge.waitForKafkaMessage(
+            BILLABLE_USAGE_STATUS, MessageValidators.aggregateMatches(usage.getAggregateId()));
+    assertEquals(expectedStatus, status.getStatus());
+    assertEquals(expectedErrorCode, status.getErrorCode());
+    return status;
   }
 }

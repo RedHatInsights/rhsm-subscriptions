@@ -20,6 +20,7 @@
  */
 package com.redhat.swatch.azure.service;
 
+import com.redhat.swatch.azure.exception.AzureMarketplaceRateLimitException;
 import com.redhat.swatch.azure.exception.AzureMarketplaceRequestFailedException;
 import com.redhat.swatch.azure.file.AzureMarketplaceProperties;
 import com.redhat.swatch.azure.service.model.AzureClient;
@@ -43,6 +44,7 @@ public class AzureMarketplaceService {
 
   private static final int HTTP_STATUS_CONFLICT = 409;
   private static final int HTTP_STATUS_BAD_REQUEST = 400;
+  private static final int HTTP_STATUS_TOO_MANY_REQUESTS = 429;
 
   private final AzureMarketplaceProperties azureMarketplaceProperties;
   private final List<AzureClient> marketplaceClients;
@@ -64,14 +66,21 @@ public class AzureMarketplaceService {
     }
 
     // Iterate through each set of credentials since we currently can not tell which is required.
-    // Ignore those that fail.
+    AzureMarketplaceRateLimitException rateLimit = null;
     for (AzureClient azureClient : marketplaceClients) {
-      var response = tryToSendEventToAzureMarketplace(usageEvent, azureClient.api());
-      if (response.isPresent()) {
-        return response.get();
+      try {
+        var response = tryToSendEventToAzureMarketplace(usageEvent, azureClient.api());
+        if (response.isPresent()) {
+          return response.get();
+        }
+      } catch (AzureMarketplaceRateLimitException e) {
+        rateLimit = e;
       }
     }
 
+    if (rateLimit != null) {
+      throw rateLimit;
+    }
     throw new AzureMarketplaceRequestFailedException();
   }
 
@@ -105,7 +114,8 @@ public class AzureMarketplaceService {
           api.submitUsageEvents(
               azureMarketplaceProperties.getMarketplaceApiVersion(), usageEvent, null, null);
     } catch (ApiException ex) {
-      int status = ex.getResponse().getStatus();
+      var errorResponse = ex.getResponse();
+      int status = errorResponse.getStatus();
       if (HTTP_STATUS_CONFLICT == status || HTTP_STATUS_BAD_REQUEST == status) {
         // don't try another tenant if the client returned a known error code.
         response =
@@ -115,10 +125,16 @@ public class AzureMarketplaceService {
                         ? UsageEventStatusEnum.DUPLICATE
                         : UsageEventStatusEnum.ERROR);
       } else {
-        log.debug(
-            "Exception occurred during azure marketplace api request with HTTP status '{}', likely expected since credentials are tried at random",
+        log.warn(
+            "Azure Marketplace returned HTTP {} for azureResourceId={}, dimension={}, effectiveStartTime={}, requestId={}",
             status,
-            ex);
+            usageEvent.getResourceId(),
+            usageEvent.getDimension(),
+            usageEvent.getEffectiveStartTime(),
+            errorResponse.getHeaderString("x-ms-requestid"));
+        if (HTTP_STATUS_TOO_MANY_REQUESTS == status) {
+          throw new AzureMarketplaceRateLimitException(ex);
+        }
       }
     } catch (ProcessingException ex) {
       log.error("Exception occurred during azure marketplace api request", ex);
