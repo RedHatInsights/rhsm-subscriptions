@@ -74,10 +74,10 @@ public class BaseAzureComponentTest {
   }
 
   /**
-   * Number of requests a retried producer operation is expected to make: the initial request
-   * plus the configured retry count. The default mirrors swatch-producer-azure's
-   * application.properties; register the property on the service (or via service configuration)
-   * when a deployment overrides it.
+   * Number of requests a retried producer operation is expected to make: the initial request plus
+   * the configured retry count. The default mirrors swatch-producer-azure's application.properties;
+   * register the property on the service (or via service configuration) when a deployment overrides
+   * it.
    */
   protected int expectedRequestsAfterRetries(String retryCountProperty) {
     var retries = Integer.parseInt(service.getProperty(retryCountProperty, "3"));
@@ -85,10 +85,10 @@ public class BaseAzureComponentTest {
   }
 
   /**
-   * A snapshot timestamp safely outside the Azure usage window: the configured window plus
-   * one hour guarantees the timestamp is before the consumer's cutoff (start of the current
-   * hour minus the window) regardless of the current minute. The default mirrors
-   * swatch-producer-azure's application.properties.
+   * A snapshot timestamp safely outside the Azure usage window: the configured window plus one hour
+   * guarantees the timestamp is before the consumer's cutoff (start of the current hour minus the
+   * window) regardless of the current minute. The default mirrors swatch-producer-azure's
+   * application.properties.
    */
   protected OffsetDateTime snapshotOutsideAzureUsageWindow() {
     var usageWindow =
@@ -100,9 +100,9 @@ public class BaseAzureComponentTest {
       Pattern.compile("([+-]?\\d+)(ms|[smhd])?", Pattern.CASE_INSENSITIVE);
 
   /**
-   * Parses a duration the way the producer's Quarkus configuration converts it: a bare number
-   * is seconds, an integer with a unit suffix (ms, s, m, h, d) uses that unit, and anything
-   * else is parsed as an ISO-8601 duration.
+   * Parses a duration the way the producer's Quarkus configuration converts it: a bare number is
+   * seconds, an integer with a unit suffix (ms, s, m, h, d) uses that unit, and anything else is
+   * parsed as an ISO-8601 duration.
    */
   private static Duration parseConfiguredDuration(String value) {
     var matcher = SIMPLE_DURATION.matcher(value.trim());
