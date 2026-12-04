@@ -49,14 +49,18 @@ public class ApiMarketplaceAzureComponentTest extends BaseAzureComponentTest {
     // Send billable usage message to Kafka
     kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, usage);
 
-    // Verify Azure usage endpoint was called 4 times (1 initial attempt + 3 retries)
+    // Verify Azure usage endpoint was retried (initial attempt + configured retries)
+    var expectedRequests = expectedRequestsAfterRetries("AZURE_SEND_RETRIES");
     AwaitilityUtils.untilAsserted(
         () -> {
           int actualCallCount = wiremock.countAzureUsageRequests();
           assertEquals(
-              4,
+              expectedRequests,
               actualCallCount,
-              "Expected 4 calls (1 initial + 3 retries), but found " + actualCallCount);
+              "Expected "
+                  + expectedRequests
+                  + " calls (1 initial + retries), but found "
+                  + actualCallCount);
         },
         AwaitilitySettings.usingTimeout(Duration.ofSeconds(40)));
     // Verify status topic shows "failed"
@@ -88,7 +92,8 @@ public class ApiMarketplaceAzureComponentTest extends BaseAzureComponentTest {
     kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, usage);
 
     assertStatus(usage, Status.FAILED, ErrorCode.MARKETPLACE_RATE_LIMIT);
-    assertEquals(4, wiremock.countAzureUsageRequests());
+    assertEquals(
+        expectedRequestsAfterRetries("AZURE_SEND_RETRIES"), wiremock.countAzureUsageRequests());
   }
 
   @TestPlanName("producer-azure-marketplace-TC007")

@@ -159,7 +159,7 @@ public class SimpleAzureComponentTest extends BaseAzureComponentTest {
   @Tag("unhappy")
   void shouldReportOldUsageAsInactiveWhenSubscriptionIsMissing() {
     var usage = givenAzureUsage();
-    var oldSnapshot = OffsetDateTime.now(ZoneOffset.UTC).minusHours(97);
+    var oldSnapshot = snapshotOutsideAzureUsageWindow();
     usage.setWindowTimestamp(oldSnapshot);
     usage.setSnapshotDates(Set.of(oldSnapshot));
     wiremock.setupAzureUsageContextToReturnSubscriptionNotFound(billingAccountId);
@@ -175,7 +175,9 @@ public class SimpleAzureComponentTest extends BaseAzureComponentTest {
     wiremock.setupAzureUsageContextError(billingAccountId, 500, Map.of("message", "Server error"));
 
     assertContractsFailure(usage, ErrorCode.USAGE_CONTEXT_LOOKUP);
-    assertEquals(4, wiremock.countAzureUsageContextRequests());
+    assertEquals(
+        expectedRequestsAfterRetries("AZURE_USAGE_CONTEXT_LOOKUP_RETRIES"),
+        wiremock.countAzureUsageContextRequests());
   }
 
   private void assertContractsFailure(BillableUsageAggregate usage, ErrorCode errorCode) {

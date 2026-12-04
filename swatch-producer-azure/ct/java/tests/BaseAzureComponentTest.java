@@ -32,8 +32,11 @@ import com.redhat.swatch.component.tests.api.KafkaBridgeService;
 import com.redhat.swatch.component.tests.api.Quarkus;
 import com.redhat.swatch.component.tests.api.SwatchService;
 import com.redhat.swatch.component.tests.api.Wiremock;
+import com.redhat.swatch.component.tests.utils.DurationUtils;
 import com.redhat.swatch.component.tests.utils.RandomUtils;
 import domain.Product;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import org.candlepin.subscriptions.billable.usage.BillableUsage.ErrorCode;
 import org.candlepin.subscriptions.billable.usage.BillableUsage.Status;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
@@ -66,6 +69,29 @@ public class BaseAzureComponentTest {
     var product = Product.RHEL_FOR_X86_ELS_PAYG_ADDON;
     return createUsageAggregate(
         product.getName(), billingAccountId, product.getFirstMetric().getId(), 2.0, orgId);
+  }
+
+  /**
+   * Number of requests a retried producer operation is expected to make: the initial request
+   * plus the configured retry count. The default mirrors swatch-producer-azure's
+   * application.properties; register the property on the service (or via service configuration)
+   * when a deployment overrides it.
+   */
+  protected int expectedRequestsAfterRetries(String retryCountProperty) {
+    var retries = Integer.parseInt(service.getProperty(retryCountProperty, "3"));
+    return retries + 1;
+  }
+
+  /**
+   * A snapshot timestamp safely outside the Azure usage window: the configured window plus
+   * one hour guarantees the timestamp is before the consumer's cutoff (start of the current
+   * hour minus the window) regardless of the current minute. The default mirrors
+   * swatch-producer-azure's application.properties.
+   */
+  protected OffsetDateTime snapshotOutsideAzureUsageWindow() {
+    var usageWindow =
+        DurationUtils.parse(service.getProperty("AZURE_MARKETPLACE_USAGE_WINDOW", "96h"));
+    return OffsetDateTime.now(ZoneOffset.UTC).minus(usageWindow).minusHours(1);
   }
 
   protected BillableUsageAggregate assertStatus(

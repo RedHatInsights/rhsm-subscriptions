@@ -197,7 +197,7 @@ Java component tests verify the status and error code on the billable-usage stat
 - **Description:** Verify the producer's 96-hour snapshot window is applied when Contracts returns not found.
 - **Setup:**
   - Set AZURE_MARKETPLACE_USAGE_WINDOW=96h.
-  - Set the earliest snapshot date to 97 hours before the current time.
+  - Set the earliest snapshot date one hour beyond the configured usage window.
   - Return a generic Contracts HTTP 404.
 - **Action:** Publish one Azure aggregate.
 - **Verification:** Read the status by aggregateId and inspect OAuth and Marketplace requests.
