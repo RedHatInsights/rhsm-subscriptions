@@ -49,9 +49,15 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.BeforeParameterizedClassInvocation;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class TallyReportFiltersNonPaygTest extends BaseTallyComponentTest {
 
   private static final String PRODUCT = RHEL_FOR_X86.productTag();
@@ -95,211 +101,215 @@ public class TallyReportFiltersNonPaygTest extends BaseTallyComponentTest {
   }
 
   @AfterAll
-  static void cleanUpHosts() {
-    if (hostManager != null) {
-      hostManager.cleanupAll();
+  void cleanUpHosts() {
+    try {
+      givenFeatureFlagIsConfigured(false);
+    } finally {
+      if (hostManager != null) {
+        hostManager.cleanupAll();
+      }
     }
   }
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
+  @Nested
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+  @ParameterizedClass(name = "primaryRowSearches={0}")
   @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-filters-nonpayg-TC001")
-  void shouldFilterPhysicalSocketsBySla(boolean primaryRowSearches) {
-    // Given: Shared physical hosts have distinct SLA and usage values
-    givenFeatureFlagIsConfigured(primaryRowSearches);
+  class PrimaryRowSearches {
+    @Parameter boolean primaryRowSearches;
 
-    // When: Daily physical reports are filtered by SLA
-    int premium = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Premium"));
-    int standard = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Standard"));
+    @BeforeParameterizedClassInvocation
+    void configurePrimaryRowSearches(boolean primaryRowSearches) {
+      givenFeatureFlagIsConfigured(primaryRowSearches);
+    }
 
-    // Then: Each SLA reports the sockets contributed by matching hosts
-    assertEquals(6, premium);
-    assertEquals(6, standard);
-  }
+    @Test
+    @TestPlanName("tally-report-filters-nonpayg-TC001")
+    void shouldFilterPhysicalSocketsBySla() {
+      // Given: Shared physical hosts seeded in the outer @BeforeAll have distinct SLA and usage
+      // values
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-filters-nonpayg-TC002")
-  void shouldFilterPhysicalSocketsByUsage(boolean primaryRowSearches) {
-    // Given: Shared physical hosts have distinct SLA and usage values
-    givenFeatureFlagIsConfigured(primaryRowSearches);
+      // When: Daily physical reports are filtered by SLA
+      int premium = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Premium"));
+      int standard = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Standard"));
 
-    // When: Daily physical reports are filtered by usage
-    int production = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("usage", "Production"));
-    int development =
-        thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("usage", "Development/Test"));
+      // Then: Each SLA reports the sockets contributed by matching hosts
+      assertEquals(6, premium);
+      assertEquals(6, standard);
+    }
 
-    // Then: Each usage reports the sockets contributed by matching hosts
-    assertEquals(4, production);
-    assertEquals(8, development);
-  }
+    @Test
+    @TestPlanName("tally-report-filters-nonpayg-TC002")
+    void shouldFilterPhysicalSocketsByUsage() {
+      // Given: Shared physical hosts seeded in the outer @BeforeAll have distinct SLA and usage
+      // values
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-filters-nonpayg-TC003")
-  void shouldCombineSlaAndUsageFilters(boolean primaryRowSearches) {
-    // Given: Shared physical hosts have distinct SLA and usage values
-    givenFeatureFlagIsConfigured(primaryRowSearches);
-    Map<String, String> premiumProduction = Map.of("sla", "Premium", "usage", "Production");
+      // When: Daily physical reports are filtered by usage
+      int production = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("usage", "Production"));
+      int development =
+          thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("usage", "Development/Test"));
 
-    // When: Daily physical reports combine SLA and usage filters
-    TallyReportData report = getDailyReport(testOrgId, SOCKETS, PHYSICAL, premiumProduction);
-    int standardDevelopment =
-        thenDailyValue(
-            testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Standard", "usage", "Development/Test"));
-    int premiumDevelopment =
-        thenDailyValue(
-            testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Premium", "usage", "Development/Test"));
-    int standardProduction =
-        thenDailyValue(
-            testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Standard", "usage", "Production"));
+      // Then: Each usage reports the sockets contributed by matching hosts
+      assertEquals(4, production);
+      assertEquals(8, development);
+    }
 
-    // Then: Combined filters isolate each host and echo report metadata
-    var data = report.getData();
-    assertNotNull(data);
-    assertEquals(4, data.stream().mapToInt(TallyReportDataPoint::getValue).sum());
-    assertEquals(6, standardDevelopment);
-    assertEquals(2, premiumDevelopment);
-    assertEquals(0, standardProduction);
-    var meta = report.getMeta();
-    assertNotNull(meta);
-    assertEquals(ServiceLevelType.PREMIUM, meta.getServiceLevel());
-    assertEquals(UsageType.PRODUCTION, meta.getUsage());
-    assertEquals(GranularityType.DAILY, meta.getGranularity());
-    assertNull(meta.getBillingProvider());
-    assertNull(meta.getBillingAcountId());
-  }
+    @Test
+    @TestPlanName("tally-report-filters-nonpayg-TC003")
+    void shouldCombineSlaAndUsageFilters() {
+      // Given: Shared physical hosts seeded in the outer @BeforeAll have distinct SLA and usage
+      // values
+      Map<String, String> premiumProduction = Map.of("sla", "Premium", "usage", "Production");
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-filters-nonpayg-TC004")
-  void shouldPartitionUnfilteredTotalBySla(boolean primaryRowSearches) {
-    // Given: Shared physical hosts total twelve sockets
-    givenFeatureFlagIsConfigured(primaryRowSearches);
+      // When: Daily physical reports combine SLA and usage filters
+      TallyReportData report = getDailyReport(testOrgId, SOCKETS, PHYSICAL, premiumProduction);
+      int standardDevelopment =
+          thenDailyValue(
+              testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Standard", "usage", "Development/Test"));
+      int premiumDevelopment =
+          thenDailyValue(
+              testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Premium", "usage", "Development/Test"));
+      int standardProduction =
+          thenDailyValue(
+              testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Standard", "usage", "Production"));
 
-    // When: The unfiltered and SLA-filtered reports are queried
-    int all = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of());
-    int premium = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Premium"));
-    int standard = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Standard"));
+      // Then: Combined filters isolate each host and echo report metadata
+      var data = report.getData();
+      assertNotNull(data);
+      assertEquals(4, data.stream().mapToInt(TallyReportDataPoint::getValue).sum());
+      assertEquals(6, standardDevelopment);
+      assertEquals(2, premiumDevelopment);
+      assertEquals(0, standardProduction);
+      var meta = report.getMeta();
+      assertNotNull(meta);
+      assertEquals(ServiceLevelType.PREMIUM, meta.getServiceLevel());
+      assertEquals(UsageType.PRODUCTION, meta.getUsage());
+      assertEquals(GranularityType.DAILY, meta.getGranularity());
+      assertNull(meta.getBillingProvider());
+      assertNull(meta.getBillingAcountId());
+    }
 
-    // Then: SLA slices partition the unfiltered physical total
-    assertEquals(12, all);
-    assertEquals(6, premium);
-    assertEquals(6, standard);
-    assertEquals(all, premium + standard);
-  }
+    @Test
+    @TestPlanName("tally-report-filters-nonpayg-TC004")
+    void shouldPartitionUnfilteredTotalBySla() {
+      // Given: Shared physical hosts seeded in the outer @BeforeAll have total twelve sockets
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-filters-nonpayg-TC005")
-  void shouldExcludeAwsBillingProvider(boolean primaryRowSearches) {
-    // Given: Shared traditional physical hosts have no billing provider
-    givenFeatureFlagIsConfigured(primaryRowSearches);
+      // When: The unfiltered and SLA-filtered reports are queried
+      int all = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of());
+      int premium = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Premium"));
+      int standard = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("sla", "Standard"));
 
-    // When: Reports are queried with and without an AWS filter
-    int all = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of());
-    int aws = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("billing_provider", "aws"));
+      // Then: SLA slices partition the unfiltered physical total
+      assertEquals(12, all);
+      assertEquals(6, premium);
+      assertEquals(6, standard);
+      assertEquals(all, premium + standard);
+    }
 
-    // Then: AWS filtering excludes traditional nightly snapshots
-    assertEquals(12, all);
-    assertEquals(0, aws);
-  }
+    @Test
+    @TestPlanName("tally-report-filters-nonpayg-TC005")
+    void shouldExcludeAwsBillingProvider() {
+      // Given: Shared traditional physical hosts seeded in the outer @BeforeAll have no billing
+      // provider
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-filters-nonpayg-TC006")
-  void shouldExcludeUnknownBillingAccount(boolean primaryRowSearches) {
-    // Given: Shared traditional physical hosts have no billing account
-    givenFeatureFlagIsConfigured(primaryRowSearches);
+      // When: Reports are queried with and without an AWS filter
+      int all = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of());
+      int aws = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("billing_provider", "aws"));
 
-    // When: Reports are queried with and without a billing account filter
-    int all = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of());
-    int unknownAccount =
-        thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("billing_account_id", "test123"));
+      // Then: AWS filtering excludes traditional nightly snapshots
+      assertEquals(12, all);
+      assertEquals(0, aws);
+    }
 
-    // Then: A non-matching billing account returns no sockets
-    assertEquals(12, all);
-    assertEquals(0, unknownAccount);
-  }
+    @Test
+    @TestPlanName("tally-report-filters-nonpayg-TC006")
+    void shouldExcludeUnknownBillingAccount() {
+      // Given: Shared traditional physical hosts seeded in the outer @BeforeAll have no billing
+      // account
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-filters-nonpayg-TC007")
-  void shouldAddVirtualSocketsAndCores(boolean primaryRowSearches) {
-    // Given: One shared virtual host matches Premium and Production
-    givenFeatureFlagIsConfigured(primaryRowSearches);
-    Map<String, String> filters = Map.of("sla", "Premium", "usage", "Production");
+      // When: Reports are queried with and without a billing account filter
+      int all = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of());
+      int unknownAccount =
+          thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of("billing_account_id", "test123"));
 
-    // When: Matching and non-matching virtual reports are queried
-    int sockets = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, filters);
-    int cores = thenDailyValue(testOrgId, CORES, VIRTUAL, filters);
-    int nonMatching =
-        thenDailyValue(
-            testOrgId, SOCKETS, VIRTUAL, Map.of("sla", "Standard", "usage", "Production"));
+      // Then: A non-matching billing account returns no sockets
+      assertEquals(12, all);
+      assertEquals(0, unknownAccount);
+    }
 
-    // Then: The matching virtual slice contains normalized sockets and cores
-    assertEquals(1, sockets);
-    assertEquals(2, cores);
-    assertEquals(0, nonMatching);
-  }
+    @Test
+    @TestPlanName("tally-report-filters-nonpayg-TC007")
+    void shouldAddVirtualSocketsAndCores() {
+      // Given: One shared virtual host seeded in the outer @BeforeAll matches Premium and
+      // Production
+      Map<String, String> filters = Map.of("sla", "Premium", "usage", "Production");
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-filters-nonpayg-TC008")
-  void shouldPartitionVirtualSocketsBySla(boolean primaryRowSearches) {
-    // Given: Shared virtual hosts cover every defined SLA
-    givenFeatureFlagIsConfigured(primaryRowSearches);
+      // When: Matching and non-matching virtual reports are queried
+      int sockets = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, filters);
+      int cores = thenDailyValue(testOrgId, CORES, VIRTUAL, filters);
+      int nonMatching =
+          thenDailyValue(
+              testOrgId, SOCKETS, VIRTUAL, Map.of("sla", "Standard", "usage", "Production"));
 
-    // When: The unfiltered and SLA-filtered virtual reports are queried
-    int all = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of());
-    int premium = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of("sla", "Premium"));
-    int standard = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of("sla", "Standard"));
-    int selfSupport = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of("sla", "Self-Support"));
-    int empty = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of("sla", ""));
+      // Then: The matching virtual slice contains normalized sockets and cores
+      assertEquals(1, sockets);
+      assertEquals(2, cores);
+      assertEquals(0, nonMatching);
+    }
 
-    // Then: Defined and empty SLA slices partition the total
-    assertTrue(premium > 0);
-    assertTrue(standard > 0);
-    assertTrue(selfSupport > 0);
-    assertEquals(all - premium - standard - selfSupport, empty);
-    assertEquals(all, premium + standard + selfSupport + empty);
-  }
+    @Test
+    @TestPlanName("tally-report-filters-nonpayg-TC008")
+    void shouldPartitionVirtualSocketsBySla() {
+      // Given: Shared virtual hosts seeded in the outer @BeforeAll cover every defined SLA
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-filters-nonpayg-TC009")
-  void shouldIsolateVirtualFromPhysical(boolean primaryRowSearches) {
-    // Given: Shared physical and virtual hosts contribute on the same day
-    givenFeatureFlagIsConfigured(primaryRowSearches);
+      // When: The unfiltered and SLA-filtered virtual reports are queried
+      int all = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of());
+      int premium = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of("sla", "Premium"));
+      int standard = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of("sla", "Standard"));
+      int selfSupport = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of("sla", "Self-Support"));
+      int empty = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of("sla", ""));
 
-    // When: Physical, virtual, and unfiltered reports are queried
-    int physical = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of());
-    int virtual = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of());
-    int all = thenDailyValue(testOrgId, SOCKETS, null, Map.of());
+      // Then: Defined and empty SLA slices partition the total
+      assertTrue(premium > 0);
+      assertTrue(standard > 0);
+      assertTrue(selfSupport > 0);
+      assertEquals(all - premium - standard - selfSupport, empty);
+      assertEquals(all, premium + standard + selfSupport + empty);
+    }
 
-    // Then: Category reports isolate and partition both contributions
-    assertEquals(12, physical);
-    assertEquals(3, virtual);
-    assertEquals(physical + virtual, all);
-  }
+    @Test
+    @TestPlanName("tally-report-filters-nonpayg-TC009")
+    void shouldIsolateVirtualFromPhysical() {
+      // Given: Shared physical and virtual hosts seeded in the outer @BeforeAll contribute on the
+      // same day
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-filters-nonpayg-TC010")
-  void shouldAddNonMarketplaceCloudTotals(boolean primaryRowSearches) {
-    // Given: One shared non-marketplace AWS cloud host exists
-    givenFeatureFlagIsConfigured(primaryRowSearches);
+      // When: Physical, virtual, and unfiltered reports are queried
+      int physical = thenDailyValue(testOrgId, SOCKETS, PHYSICAL, Map.of());
+      int virtual = thenDailyValue(testOrgId, SOCKETS, VIRTUAL, Map.of());
+      int all = thenDailyValue(testOrgId, SOCKETS, null, Map.of());
 
-    // When: Cloud tally and instance reports are queried
-    int sockets = thenDailyValue(cloudOrgId, SOCKETS, CLOUD, Map.of());
-    int cores = thenDailyValue(cloudOrgId, CORES, CLOUD, Map.of());
-    int instances =
-        Objects.requireNonNull(thenInstancesForCategory(cloudOrgId).getMeta()).getCount();
+      // Then: Category reports isolate and partition both contributions
+      assertEquals(12, physical);
+      assertEquals(3, virtual);
+      assertEquals(physical + virtual, all);
+    }
 
-    // Then: Cloud sockets, cores, and instance count match the host
-    assertEquals(1, sockets);
-    assertEquals(2, cores);
-    assertEquals(1, instances);
+    @Test
+    @TestPlanName("tally-report-filters-nonpayg-TC010")
+    void shouldAddNonMarketplaceCloudTotals() {
+      // Given: One shared non-marketplace AWS cloud host seeded in the outer @BeforeAll exists
+
+      // When: Cloud tally and instance reports are queried
+      int sockets = thenDailyValue(cloudOrgId, SOCKETS, CLOUD, Map.of());
+      int cores = thenDailyValue(cloudOrgId, CORES, CLOUD, Map.of());
+      int instances =
+          Objects.requireNonNull(thenInstancesForCategory(cloudOrgId).getMeta()).getCount();
+
+      // Then: Cloud sockets, cores, and instance count match the host
+      assertEquals(1, sockets);
+      assertEquals(2, cores);
+      assertEquals(1, instances);
+    }
   }
 
   private static void givenPhysicalFixture(String fixtureOrgId) {

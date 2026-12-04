@@ -47,9 +47,15 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.BeforeParameterizedClassInvocation;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public class TallyReportCategoryHasDataNonPaygTest extends BaseTallyComponentTest {
 
   private static final String PRODUCT = RHEL_FOR_X86.productTag();
@@ -97,106 +103,122 @@ public class TallyReportCategoryHasDataNonPaygTest extends BaseTallyComponentTes
   }
 
   @AfterAll
-  static void cleanUpHosts() {
-    if (hostManager != null) {
-      hostManager.cleanupAll();
+  void cleanUpHosts() {
+    try {
+      givenFeatureFlagIsConfigured(false);
+    } finally {
+      if (hostManager != null) {
+        hostManager.cleanupAll();
+      }
     }
   }
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
+  @Nested
+  @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+  @ParameterizedClass(name = "primaryRowSearches={0}")
   @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-has-data-nonpayg-TC001")
-  void shouldMarkOnlyPhysicalDataPresent(boolean primaryRowSearches) {
-    // Given: The shared physical-only org contributes twelve sockets
-    givenFeatureFlagIsConfigured(primaryRowSearches);
+  class PrimaryRowSearches {
+    @Parameter boolean primaryRowSearches;
 
-    // When: Daily reports are queried for each category
-    Map<String, TallyReportData> reports = new HashMap<>();
-    for (String category : List.of(PHYSICAL, VIRTUAL, HYPERVISOR, CLOUD)) {
-      reports.put(
-          category,
-          getDailyReportBetween(
-              physicalOrgId, category, beginning.minusDays(11), ending, Map.of()));
+    @BeforeParameterizedClassInvocation
+    void configurePrimaryRowSearches(boolean primaryRowSearches) {
+      givenFeatureFlagIsConfigured(primaryRowSearches);
     }
-    TallyReportDataPoint physical = latestPoint(getDailyReport(physicalOrgId, PHYSICAL, Map.of()));
-    TallyReportDataPoint virtual = latestPoint(getDailyReport(physicalOrgId, VIRTUAL, Map.of()));
 
-    // Then: Physical reports data while empty categories do not
-    for (String category : List.of(PHYSICAL, VIRTUAL, HYPERVISOR, CLOUD)) {
-      TallyReportData report = reports.get(category);
+    @Test
+    @TestPlanName("tally-report-has-data-nonpayg-TC001")
+    void shouldMarkOnlyPhysicalDataPresent() {
+      // Given: The shared physical-only org seeded in the outer @BeforeAll contributes twelve
+      // sockets
+
+      // When: Daily reports are queried for each category
+      Map<String, TallyReportData> reports = new HashMap<>();
+      for (String category : List.of(PHYSICAL, VIRTUAL, HYPERVISOR, CLOUD)) {
+        reports.put(
+            category,
+            getDailyReportBetween(
+                physicalOrgId, category, beginning.minusDays(11), ending, Map.of()));
+      }
+      TallyReportDataPoint physical =
+          latestPoint(getDailyReport(physicalOrgId, PHYSICAL, Map.of()));
+      TallyReportDataPoint virtual = latestPoint(getDailyReport(physicalOrgId, VIRTUAL, Map.of()));
+
+      // Then: Physical reports data while empty categories do not
+      for (String category : List.of(PHYSICAL, VIRTUAL, HYPERVISOR, CLOUD)) {
+        TallyReportData report = reports.get(category);
+        assertFalse(
+            report.getData() != null
+                && report.getData().stream().anyMatch(point -> claimsDataForZero(point)),
+            category + " must not claim data for a zero measurement");
+      }
+
+      assertEquals(12, physical.getValue());
+      assertEquals(Boolean.TRUE, physical.getHasData());
+
+      assertEquals(0, virtual.getValue());
+      assertNotEquals(Boolean.TRUE, virtual.getHasData());
+    }
+
+    @Test
+    @TestPlanName("tally-report-has-data-nonpayg-TC002")
+    void shouldMarkVirtualDataPresent() {
+      // Given: The shared mixed org seeded in the outer @BeforeAll contains a virtual RHEL host
+
+      // When: Its virtual daily report is queried
+      TallyReportData report = getDailyReport(mixedOrgId, VIRTUAL, Map.of());
+      TallyReportDataPoint latest = latestPoint(report);
+
+      // Then: Virtual has_data matches its positive contribution
+      assertTrue(latest.getValue() > 0);
+      assertEquals(Boolean.TRUE, latest.getHasData());
       assertFalse(
-          report.getData() != null && report.getData().stream().anyMatch(this::claimsDataForZero),
-          category + " must not claim data for a zero measurement");
+          report.getData() != null
+              && report.getData().stream().anyMatch(point -> claimsDataForZero(point)));
     }
 
-    assertEquals(12, physical.getValue());
-    assertEquals(Boolean.TRUE, physical.getHasData());
+    @Test
+    @TestPlanName("tally-report-has-data-nonpayg-TC003")
+    void shouldMarkMixedCategoriesPresent() {
+      // Given: The shared mixed org seeded in the outer @BeforeAll has physical and virtual
+      // contributions
 
-    assertEquals(0, virtual.getValue());
-    assertNotEquals(Boolean.TRUE, virtual.getHasData());
-  }
+      // When: Physical and virtual daily reports are queried
+      TallyReportDataPoint physical = latestPoint(getDailyReport(mixedOrgId, PHYSICAL, Map.of()));
+      TallyReportDataPoint virtual = latestPoint(getDailyReport(mixedOrgId, VIRTUAL, Map.of()));
 
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-has-data-nonpayg-TC002")
-  void shouldMarkVirtualDataPresent(boolean primaryRowSearches) {
-    // Given: The shared mixed org contains a virtual RHEL host
-    givenFeatureFlagIsConfigured(primaryRowSearches);
-
-    // When: Its virtual daily report is queried
-    TallyReportData report = getDailyReport(mixedOrgId, VIRTUAL, Map.of());
-    TallyReportDataPoint latest = latestPoint(report);
-
-    // Then: Virtual has_data matches its positive contribution
-    assertTrue(latest.getValue() > 0);
-    assertEquals(Boolean.TRUE, latest.getHasData());
-    assertFalse(
-        report.getData() != null && report.getData().stream().anyMatch(this::claimsDataForZero));
-  }
-
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-has-data-nonpayg-TC003")
-  void shouldMarkMixedCategoriesPresent(boolean primaryRowSearches) {
-    // Given: The shared mixed org has physical and virtual contributions
-    givenFeatureFlagIsConfigured(primaryRowSearches);
-
-    // When: Physical and virtual daily reports are queried
-    TallyReportDataPoint physical = latestPoint(getDailyReport(mixedOrgId, PHYSICAL, Map.of()));
-    TallyReportDataPoint virtual = latestPoint(getDailyReport(mixedOrgId, VIRTUAL, Map.of()));
-
-    // Then: Each category reports only its own positive contribution
-    assertEquals(4, physical.getValue());
-    assertEquals(Boolean.TRUE, physical.getHasData());
-    assertEquals(1, virtual.getValue());
-    assertEquals(Boolean.TRUE, virtual.getHasData());
-  }
-
-  @ParameterizedTest(name = "primaryRowSearches={0}")
-  @ValueSource(booleans = {true, false})
-  @TestPlanName("tally-report-has-data-nonpayg-TC004")
-  void shouldMarkOnlyCloudDataPresent(boolean primaryRowSearches) {
-    // Given: The shared cloud-only org has one non-marketplace AWS host
-    givenFeatureFlagIsConfigured(primaryRowSearches);
-
-    // When: Cloud and empty-category daily reports are queried
-    TallyReportData cloud = getDailyReport(cloudOrgId, CLOUD, Map.of());
-    TallyReportDataPoint cloudLatest = latestPoint(cloud);
-    Map<String, TallyReportDataPoint> emptyCategories = new HashMap<>();
-    for (String category : List.of(PHYSICAL, VIRTUAL, HYPERVISOR)) {
-      emptyCategories.put(category, latestPoint(getDailyReport(cloudOrgId, category, Map.of())));
+      // Then: Each category reports only its own positive contribution
+      assertEquals(4, physical.getValue());
+      assertEquals(Boolean.TRUE, physical.getHasData());
+      assertEquals(1, virtual.getValue());
+      assertEquals(Boolean.TRUE, virtual.getHasData());
     }
 
-    // Then: Cloud reports data and all other categories remain empty
-    assertTrue(cloudLatest.getValue() > 0);
-    assertEquals(Boolean.TRUE, cloudLatest.getHasData());
-    assertFalse(
-        cloud.getData() != null && cloud.getData().stream().anyMatch(this::claimsDataForZero));
+    @Test
+    @TestPlanName("tally-report-has-data-nonpayg-TC004")
+    void shouldMarkOnlyCloudDataPresent() {
+      // Given: The shared cloud-only org seeded in the outer @BeforeAll has one non-marketplace AWS
+      // host
 
-    for (String category : List.of(PHYSICAL, VIRTUAL, HYPERVISOR)) {
-      TallyReportDataPoint empty = emptyCategories.get(category);
-      assertEquals(0, empty.getValue());
-      assertNotEquals(Boolean.TRUE, empty.getHasData());
+      // When: Cloud and empty-category daily reports are queried
+      TallyReportData cloud = getDailyReport(cloudOrgId, CLOUD, Map.of());
+      TallyReportDataPoint cloudLatest = latestPoint(cloud);
+      Map<String, TallyReportDataPoint> emptyCategories = new HashMap<>();
+      for (String category : List.of(PHYSICAL, VIRTUAL, HYPERVISOR)) {
+        emptyCategories.put(category, latestPoint(getDailyReport(cloudOrgId, category, Map.of())));
+      }
+
+      // Then: Cloud reports data and all other categories remain empty
+      assertTrue(cloudLatest.getValue() > 0);
+      assertEquals(Boolean.TRUE, cloudLatest.getHasData());
+      assertFalse(
+          cloud.getData() != null
+              && cloud.getData().stream().anyMatch(point -> claimsDataForZero(point)));
+
+      for (String category : List.of(PHYSICAL, VIRTUAL, HYPERVISOR)) {
+        TallyReportDataPoint empty = emptyCategories.get(category);
+        assertEquals(0, empty.getValue());
+        assertNotEquals(Boolean.TRUE, empty.getHasData());
+      }
     }
   }
 
