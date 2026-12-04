@@ -20,6 +20,7 @@
  */
 package com.redhat.swatch.hbi.events.repository;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -33,6 +34,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.AfterEach;
@@ -117,6 +119,20 @@ class HbiHostRelationshipRepositoryTest {
             unmappedGuest.getOrgId(), unmappedGuest.getInventoryId());
     assertTrue(found.isPresent());
     assertRelationship(unmappedGuest, found.get());
+  }
+
+  @Test
+  @Transactional
+  void testLockByInventoryIds() {
+    // Locking must tolerate empty input, unknown inventory IDs, and existing rows.
+    assertDoesNotThrow(() -> repository.lockByInventoryIds(Set.of()));
+    assertDoesNotThrow(() -> repository.lockByInventoryIds(Set.of(UUID.randomUUID())));
+    assertDoesNotThrow(() ->
+        repository.lockByInventoryIds(
+            Set.of(
+                hypervisor.getInventoryId(),
+                mappedGuest.getInventoryId(),
+                unmappedGuest.getInventoryId())));
   }
 
   @Test

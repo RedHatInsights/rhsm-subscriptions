@@ -22,6 +22,8 @@ package com.redhat.swatch.hbi.events.repository;
 
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -33,6 +35,23 @@ public class HbiHostRelationshipRepository
 
   public Optional<HbiHostRelationship> findByOrgIdAndInventoryId(String orgId, UUID inventoryId) {
     return find("orgId=?1 and inventoryId=?2", orgId, inventoryId).firstResultOptional();
+  }
+
+  /**
+   * Acquires pessimistic write locks on the relationships with the given inventory IDs, in
+   * canonical order (by row id), so that concurrent transactions updating overlapping sets of
+   * relationships acquire the row locks in a consistent order and cannot deadlock. Inventory IDs
+   * without an existing relationship are ignored.
+   *
+   * @param inventoryIds the inventory IDs of the relationships to lock.
+   */
+  public void lockByInventoryIds(Collection<UUID> inventoryIds) {
+    if (inventoryIds.isEmpty()) {
+      return;
+    }
+    find("inventoryId in ?1 order by id", inventoryIds)
+        .withLock(LockModeType.PESSIMISTIC_WRITE)
+        .list();
   }
 
   public long guestCount(String orgId, String hypervisorUuid) {
