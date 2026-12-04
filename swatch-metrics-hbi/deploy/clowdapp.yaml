@@ -103,6 +103,8 @@ parameters:
     value: '*/2 * * * *'
   - name: OUTBOX_FLUSH_BATCH_SIZE
     value: '1000'
+  - name: SWATCH_EVENT_THROTTLE_COUNT
+    value: '10000'
   - name: OTEL_DISABLED
     value: 'true'
   - name: OTEL_SIDECAR_IMAGE
@@ -254,6 +256,8 @@ objects:
                   key: db.name
             - name: OUTBOX_FLUSH_BATCH_SIZE
               value: ${OUTBOX_FLUSH_BATCH_SIZE}
+            - name: SWATCH_EVENT_THROTTLE_COUNT
+              value: ${SWATCH_EVENT_THROTTLE_COUNT}
           volumeMounts:
             - name: logs
               mountPath: /logs
