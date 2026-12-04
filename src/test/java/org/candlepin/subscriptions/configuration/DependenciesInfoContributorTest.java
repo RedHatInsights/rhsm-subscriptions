@@ -42,7 +42,7 @@ class DependenciesInfoContributorTest {
   @Autowired List<ClientInfo> clients;
 
   @ParameterizedTest
-  @ValueSource(strings = {"export-service", "rbac-service"})
+  @ValueSource(strings = {"export-service", "rbac-service", "kessel"})
   void wiresServicesAsClientInfoAndContributesDependenciesInfo(String service) {
     assertFalse(clients.isEmpty());
     assertTrue(clients.stream().anyMatch(client -> service.equals(client.name())));

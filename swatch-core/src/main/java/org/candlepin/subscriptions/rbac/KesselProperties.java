@@ -20,13 +20,12 @@
  */
 package org.candlepin.subscriptions.rbac;
 
-import com.redhat.swatch.kessel.KesselConfig;
 import lombok.Data;
 import lombok.ToString;
 
 @Data
 @ToString(exclude = "authClientSecret")
-public class KesselProperties implements KesselConfig {
+public class KesselProperties {
   private String endpoint = "localhost:9000";
   private boolean insecure = true;
   private long timeoutMs = 5000;
@@ -34,19 +33,4 @@ public class KesselProperties implements KesselConfig {
   private String authOidcIssuer;
   private String authClientId;
   private String authClientSecret;
-
-  @Override
-  public String endpoint() {
-    return endpoint;
-  }
-
-  @Override
-  public boolean insecure() {
-    return insecure;
-  }
-
-  @Override
-  public long timeoutMs() {
-    return timeoutMs;
-  }
 }

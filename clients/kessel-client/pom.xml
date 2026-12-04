@@ -4,14 +4,15 @@
   xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <artifactId>swatch-parent</artifactId>
     <groupId>com.redhat.swatch</groupId>
+    <artifactId>clients-parent</artifactId>
     <version>1.1.0-SNAPSHOT</version>
     <relativePath>../pom.xml</relativePath>
   </parent>
 
-  <artifactId>swatch-common-kessel</artifactId>
-  <name>SWATCH - Common - Kessel</name>
+  <groupId>com.redhat.swatch.clients</groupId>
+  <artifactId>kessel-client</artifactId>
+  <name>SWATCH - Clients - Kessel Client</name>
 
   <properties>
     <java.version>21</java.version>
@@ -44,6 +45,11 @@
   </build>
 
   <dependencies>
+    <dependency>
+      <groupId>com.redhat.swatch.clients</groupId>
+      <artifactId>base-client</artifactId>
+      <version>${project.version}</version>
+    </dependency>
     <dependency>
       <groupId>org.project-kessel</groupId>
       <artifactId>kessel-sdk</artifactId>

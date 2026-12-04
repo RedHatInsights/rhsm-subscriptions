@@ -50,8 +50,8 @@
       <scope>provided</scope>
     </dependency>
     <dependency>
-      <groupId>com.redhat.swatch</groupId>
-      <artifactId>swatch-common-kessel</artifactId>
+      <groupId>com.redhat.swatch.clients</groupId>
+      <artifactId>kessel-client</artifactId>
     </dependency>
     <dependency>
       <groupId>com.nimbusds</groupId>

@@ -20,10 +20,14 @@
  */
 package com.redhat.swatch.kessel;
 
-public interface KesselConfig {
-  String endpoint();
+import com.redhat.swatch.clients.ClientConfig;
+import lombok.Getter;
+import lombok.experimental.SuperBuilder;
 
-  boolean insecure();
+@Getter
+@SuperBuilder
+public class KesselClientConfig extends ClientConfig {
 
-  long timeoutMs();
+  private final boolean insecure;
+  private final long timeoutMs;
 }

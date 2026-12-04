@@ -18,6 +18,7 @@
     <module>base-client</module>
     <module>contracts-client</module>
     <module>export-client</module>
+    <module>kessel-client</module>
     <module>rbac-client</module>
     <module>rh-partner-gateway-client</module>
     <module>rhsm-client</module>

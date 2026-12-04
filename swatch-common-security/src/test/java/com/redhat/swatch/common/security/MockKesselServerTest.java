@@ -25,9 +25,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.redhat.swatch.kessel.KesselClientConfig;
+import com.redhat.swatch.kessel.KesselMetricsRecorder;
+import com.redhat.swatch.kessel.SwatchKesselApi;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,46 +48,23 @@ class MockKesselServerTest {
     kesselServer = new MockKesselServer();
     kesselServer.start();
 
-    service = new KesselAuthorizationService();
-    service.setStub(kesselServer.blockingStub());
-    service.properties =
-        new KesselProperties() {
-          @Override
-          public String endpoint() {
-            return "localhost:9000";
-          }
-
-          @Override
-          public boolean insecure() {
-            return true;
-          }
-
-          @Override
-          public long timeoutMs() {
-            return 5000L;
-          }
-
-          @Override
-          public String rbacBaseEndpoint() {
-            return "http://localhost:8080";
-          }
-
-          @Override
-          public Optional<String> authOidcIssuer() {
-            return Optional.empty();
-          }
-
-          @Override
-          public Optional<String> authClientId() {
-            return Optional.empty();
-          }
-
-          @Override
-          public Optional<String> authClientSecret() {
-            return Optional.empty();
-          }
-        };
-    service.setWorkspaceId("org123", "test-workspace-id");
+    var workspaceIds = new ConcurrentHashMap<String, String>();
+    workspaceIds.put("org123", "test-workspace-id");
+    var client =
+        new SwatchKesselApi(
+            KesselClientConfig.builder()
+                .name("kessel")
+                .uri("localhost:9000")
+                .authenticated(false)
+                .readTimeout(Duration.ofSeconds(5))
+                .insecure(true)
+                .timeoutMs(5000)
+                .build(),
+            workspaceIds::get,
+            KesselMetricsRecorder.NOOP,
+            null);
+    client.setStub(kesselServer.blockingStub());
+    service = new KesselAuthorizationService(client);
 
     identityFactory = new RhIdentityPrincipalFactory();
     identityFactory.mapper = new ObjectMapper();
