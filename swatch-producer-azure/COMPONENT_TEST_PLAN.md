@@ -19,7 +19,7 @@ This plan covers component tests for the Java component test framework.
 * Test aggregates use a product and metric configured for Azure unless a case tests filtering.
 * Contracts, OAuth, and Marketplace are WireMock dependencies. No real Azure credentials or requests are used.
 * Marketplace submission tests set ENABLE_AZURE_DRY_RUN=false.
-* An Azure Marketplace HTTP 409 duplicate response represents an event already accepted and is treated as successful remittance.
+* An Azure Marketplace HTTP 409 duplicate response means usage was already reported for the resource and usage hour. It is treated as successful remittance.
 
 **Constraints**:
 
@@ -40,7 +40,7 @@ Follow the case structure and level of detail in the swatch-contracts component 
 - The component-test framework manages service readiness; business metric samples are read through the framework's SwatchService helper.
 - OAuth clients can cache tokens. Use fresh tenant clients or account for token reuse when checking OAuth request counts, and clear the WireMock request journal before per-case assertions.
 
-Existing Java component tests cover accepted usage, a generic Contracts 404, timeout retries, malformed timestamp input, and a keyless aggregate. IQE coverage also exercises duplicate handling and invalid inputs; the Java cases below verify behavior at Kafka and WireMock boundaries.
+Java component tests verify the status and error code on the billable-usage status topic for Accepted, Duplicate, HTTP 400 rejection, throttling, timeouts, and the Contracts error mappings.
 
 # Endpoint Inventory
 
@@ -197,7 +197,7 @@ Existing Java component tests cover accepted usage, a generic Contracts 404, tim
 - **Description:** Verify the producer's 96-hour snapshot window is applied when Contracts returns not found.
 - **Setup:**
   - Set AZURE_MARKETPLACE_USAGE_WINDOW=96h.
-  - Set the earliest snapshot date to 97 hours before the current time.
+  - Set the earliest snapshot date one hour beyond the configured usage window.
   - Return a generic Contracts HTTP 404.
 - **Action:** Publish one Azure aggregate.
 - **Verification:** Read the status by aggregateId and inspect OAuth and Marketplace requests.
@@ -283,13 +283,14 @@ Existing Java component tests cover accepted usage, a generic Contracts 404, tim
 
 **producer-azure-marketplace-TC003 - Treat a duplicate Azure event as successful**
 
-- **Description:** Verify a duplicate response is idempotent when Azure reports an HTTP 409 conflict.
+- **Description:** Verify an Azure HTTP 409 duplicate response produces a successful remittance for usage that was already reported.
 - **Setup:** Return HTTP 409 from the Azure usage-event endpoint. The producer classifies it by status code and does not inspect the response body.
 - **Action:** Publish one valid Azure aggregate.
 - **Verification:** Count Azure usage-event requests and read the status by aggregateId.
 - **Expected Result:**
   - Azure receives one usage request and no retry occurs.
-  - The status is succeeded with no error code.
+  - The status is succeeded with no error code and billedOn populated.
+  - The producer logs the Duplicate response at WARN.
 
 **producer-azure-marketplace-TC004 - Report a Marketplace rate limit**
 
@@ -301,7 +302,7 @@ Existing Java component tests cover accepted usage, a generic Contracts 404, tim
 - **Verification:** Count Azure usage-event requests and read the status by aggregateId.
 - **Expected Result:**
   - Azure receives four usage requests: one initial request and three retries.
-  - The status is failed with errorCode=unknown.
+  - The status is failed with errorCode=marketplace_rate_limit.
 
 **producer-azure-marketplace-TC005 - Handle Azure HTTP 400 for a past out-of-window event time**
 
@@ -315,7 +316,7 @@ Existing Java component tests cover accepted usage, a generic Contracts 404, tim
 - **Expected Result:**
   - Azure receives the effective time from the aggregate.
   - Azure receives one request; HTTP 400 is converted to a non-exception response and is not retried.
-  - The status is succeeded with errorCode=null because the consumer publishes success after any non-exception response.
+  - The status is failed with errorCode=unknown.
 
 **producer-azure-marketplace-TC006 - Handle Azure HTTP 400 for a future out-of-window event time**
 
@@ -329,7 +330,7 @@ Existing Java component tests cover accepted usage, a generic Contracts 404, tim
 - **Expected Result:**
   - Azure receives the effective time from the aggregate.
   - Azure receives one request; HTTP 400 is converted to a non-exception response and is not retried.
-  - The status is succeeded with errorCode=null because the consumer publishes success after any non-exception response.
+  - The status is failed with errorCode=unknown.
 
 **producer-azure-marketplace-TC007 - Handle Azure HTTP 400 for a non-positive quantity**
 
@@ -343,7 +344,7 @@ Existing Java component tests cover accepted usage, a generic Contracts 404, tim
 - **Expected Result:**
   - Azure receives quantity=0.
   - Azure receives one request; HTTP 400 is converted to a non-exception response and is not retried.
-  - The status is succeeded with errorCode=null because the consumer publishes success after any non-exception response.
+  - The status is failed with errorCode=unknown.
 
 ## Aggregate Filtering and Input Validation
 

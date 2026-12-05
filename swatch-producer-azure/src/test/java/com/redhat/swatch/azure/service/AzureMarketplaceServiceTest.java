@@ -20,6 +20,7 @@
  */
 package com.redhat.swatch.azure.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,6 +29,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.redhat.swatch.azure.exception.AzureMarketplaceRateLimitException;
 import com.redhat.swatch.azure.exception.AzureMarketplaceRequestFailedException;
 import com.redhat.swatch.azure.file.AzureMarketplaceProperties;
 import com.redhat.swatch.azure.service.model.AzureClient;
@@ -52,12 +54,14 @@ class AzureMarketplaceServiceTest {
   AzureClient acceptedClient;
   AzureClient failedClient;
   AzureClient badRequestClient;
+  AzureClient throttledClient;
 
   @BeforeEach
   void setup() throws Exception {
     acceptedClient = new AzureClient("accepted", mock(AzureMarketplaceApi.class));
     failedClient = new AzureClient("failed", mock(AzureMarketplaceApi.class));
     badRequestClient = new AzureClient("badRequest", mock(AzureMarketplaceApi.class));
+    throttledClient = new AzureClient("throttled", mock(AzureMarketplaceApi.class));
     azureMarketplaceClientFactory = Mockito.mock(AzureMarketplaceClientFactory.class);
     Mockito.when(acceptedClient.api().submitUsageEvents(any(), any(), any(), any()))
         .thenReturn(new UsageEventOkResponse().status(UsageEventStatusEnum.ACCEPTED));
@@ -65,6 +69,8 @@ class AzureMarketplaceServiceTest {
         .thenThrow(new ProcessingException("error"));
     Mockito.when(badRequestClient.api().submitUsageEvents(any(), any(), any(), any()))
         .thenThrow(new ApiException(Response.status(HttpStatus.SC_BAD_REQUEST).build()));
+    Mockito.when(throttledClient.api().submitUsageEvents(any(), any(), any(), any()))
+        .thenThrow(new ApiException(Response.status(Response.Status.TOO_MANY_REQUESTS).build()));
   }
 
   @Test
@@ -101,6 +107,32 @@ class AzureMarketplaceServiceTest {
     assertThrows(
         AzureMarketplaceRequestFailedException.class,
         () -> service.sendUsageEventToAzureMarketplace(usageEvent));
+  }
+
+  @Test
+  void shouldTryNextCredentialWhenMarketplaceThrottles() throws ApiException {
+    Mockito.when(azureMarketplaceClientFactory.createClientForEachTenant())
+        .thenReturn(List.of(throttledClient, acceptedClient));
+    var service =
+        new AzureMarketplaceService(azureMarketplaceProperties, azureMarketplaceClientFactory);
+
+    var response = service.sendUsageEventToAzureMarketplace(new UsageEvent());
+
+    assertEquals(UsageEventStatusEnum.ACCEPTED, response.getStatus());
+    verify(throttledClient.api()).submitUsageEvents(any(), any(), any(), any());
+    verify(acceptedClient.api()).submitUsageEvents(any(), any(), any(), any());
+  }
+
+  @Test
+  void shouldPreserveRateLimitWhenCredentialFallbackIsExhausted() {
+    Mockito.when(azureMarketplaceClientFactory.createClientForEachTenant())
+        .thenReturn(List.of(throttledClient, failedClient));
+    var service =
+        new AzureMarketplaceService(azureMarketplaceProperties, azureMarketplaceClientFactory);
+
+    assertThrows(
+        AzureMarketplaceRateLimitException.class,
+        () -> service.sendUsageEventToAzureMarketplace(new UsageEvent()));
   }
 
   /**

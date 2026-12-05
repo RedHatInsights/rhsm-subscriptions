@@ -24,6 +24,7 @@ import static com.redhat.swatch.azure.configuration.Channels.BILLABLE_USAGE_HOUR
 import static com.redhat.swatch.configuration.registry.SubscriptionDefinition.getBillingFactor;
 import static java.util.Optional.ofNullable;
 
+import com.redhat.swatch.azure.exception.AzureMarketplaceRateLimitException;
 import com.redhat.swatch.azure.exception.AzureMarketplaceRequestFailedException;
 import com.redhat.swatch.azure.exception.AzureUnprocessedRecordsException;
 import com.redhat.swatch.azure.exception.AzureUsageContextLookupException;
@@ -164,17 +165,31 @@ public class AzureBillableUsageAggregateConsumer {
           log, billableUsageAggregate, "Error looking up usage context for aggregate", e);
       return;
     }
+    BillableUsage.ErrorCode errorCode;
     try {
-      transformAndSend(context, billableUsageAggregate, metric.get());
-      emitSuccessfulStatusOnUsage(billableUsageAggregate);
+      errorCode = transformAndSend(context, billableUsageAggregate, metric.get());
+    } catch (AzureMarketplaceRateLimitException e) {
+      rejectedCounter.increment();
+      errorCode = BillableUsage.ErrorCode.MARKETPLACE_RATE_LIMIT;
+      BillableUsageAggregateLogger.warn(
+          log,
+          billableUsageAggregate,
+          "Azure Marketplace rate limit exceeded for azureResourceId={}",
+          context.getAzureResourceId());
     } catch (Exception e) {
-      emitErrorStatusOnUsage(billableUsageAggregate, BillableUsage.ErrorCode.UNKNOWN);
+      errorCode = BillableUsage.ErrorCode.UNKNOWN;
       BillableUsageAggregateLogger.error(
           log,
           billableUsageAggregate,
           "Error sending azure usage for aggregate, azureResourceId={}",
           context.getAzureResourceId(),
           e);
+    }
+
+    if (errorCode == null) {
+      emitSuccessfulStatusOnUsage(billableUsageAggregate);
+    } else {
+      emitErrorStatusOnUsage(billableUsageAggregate, errorCode);
     }
   }
 
@@ -186,29 +201,39 @@ public class AzureBillableUsageAggregateConsumer {
     return !earliestSnapshotDate.map(date -> date.isBefore(cutoff)).orElse(false);
   }
 
-  private void transformAndSend(
+  private BillableUsage.ErrorCode transformAndSend(
       AzureUsageContext context, BillableUsageAggregate billableUsageAggregate, Metric metric)
       throws AzureUnprocessedRecordsException {
     var usageEvent = transformToAzureUsage(context, billableUsageAggregate, metric);
     if (isDryRun.isPresent() && Boolean.TRUE.equals(isDryRun.get())) {
       BillableUsageAggregateLogger.info(
           log, billableUsageAggregate, "[DRY RUN] Sending usage request to Azure: {}", usageEvent);
-      return;
-    } else {
-      BillableUsageAggregateLogger.info(
-          log, billableUsageAggregate, "Sending usage request to Azure: {}", usageEvent);
+      return null;
     }
+    BillableUsageAggregateLogger.info(
+        log, billableUsageAggregate, "Sending usage request to Azure: {}", usageEvent);
 
     try {
       var response = azureMarketplaceService.sendUsageEventToAzureMarketplace(usageEvent);
       log.debug("{}", response);
-      if (response.getStatus() != UsageEventStatusEnum.ACCEPTED) {
-        BillableUsageAggregateLogger.warn(log, billableUsageAggregate, "{}", response);
-      } else {
+      var status = response.getStatus();
+      if (status == UsageEventStatusEnum.ACCEPTED) {
         BillableUsageAggregateLogger.info(
             log, billableUsageAggregate, "Sent usage request to Azure: result={}", response);
         acceptedCounter.increment();
+        return null;
       }
+      BillableUsageAggregateLogger.warn(
+          log,
+          billableUsageAggregate,
+          "Azure Marketplace returned usage status={} response={}",
+          status,
+          response);
+      if (status == UsageEventStatusEnum.DUPLICATE) {
+        return null;
+      }
+      rejectedCounter.increment();
+      return BillableUsage.ErrorCode.UNKNOWN;
     } catch (AzureMarketplaceRequestFailedException e) {
       rejectedCounter.increment();
       throw new AzureUnprocessedRecordsException(e);
@@ -233,13 +258,18 @@ public class AzureBillableUsageAggregateConsumer {
   public AzureUsageContext lookupAzureUsageContext(BillableUsageAggregate billableUsageAggregate)
       throws AzureUsageContextLookupException {
     try {
-      return internalSubscriptionsApi.getAzureMarketplaceContext(
-          billableUsageAggregate.getWindowTimestamp(),
-          billableUsageAggregate.getAggregateKey().getProductId(),
-          billableUsageAggregate.getAggregateKey().getOrgId(),
-          billableUsageAggregate.getAggregateKey().getSla(),
-          billableUsageAggregate.getAggregateKey().getUsage(),
-          billableUsageAggregate.getAggregateKey().getBillingAccountId());
+      var context =
+          internalSubscriptionsApi.getAzureMarketplaceContext(
+              billableUsageAggregate.getWindowTimestamp(),
+              billableUsageAggregate.getAggregateKey().getProductId(),
+              billableUsageAggregate.getAggregateKey().getOrgId(),
+              billableUsageAggregate.getAggregateKey().getSla(),
+              billableUsageAggregate.getAggregateKey().getUsage(),
+              billableUsageAggregate.getAggregateKey().getBillingAccountId());
+      if (context == null) {
+        throw new SubscriptionCanNotBeDeterminedException(null);
+      }
+      return context;
     } catch (DefaultApiException e) {
       if (ofNullable(e.getError())
           .map(error -> "CONTRACTS1005".equals(error.getCode()))

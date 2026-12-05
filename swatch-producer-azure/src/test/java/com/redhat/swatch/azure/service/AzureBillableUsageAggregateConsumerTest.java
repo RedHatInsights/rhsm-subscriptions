@@ -43,6 +43,7 @@ import io.smallrye.reactive.messaging.memory.InMemoryConnector;
 import io.smallrye.reactive.messaging.memory.InMemorySink;
 import io.smallrye.reactive.messaging.memory.InMemorySource;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.core.Response.Status;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -152,9 +153,39 @@ class AzureBillableUsageAggregateConsumerTest {
     givenAzureMarketplaceReturnsInvalidRequest();
     whenSendUsage();
     var actual = thenStatusIsEmitted();
+    assertEquals(BillableUsage.Status.FAILED, actual.getStatus());
+    assertEquals(BillableUsage.ErrorCode.UNKNOWN, actual.getErrorCode());
     assertEquals(uuids, actual.getRemittanceUuids());
     assertEquals(usage.getAggregateId(), actual.getAggregateId());
     thenUsageIsSentToAzure();
+  }
+
+  @Test
+  void testAzureMarketplaceReturnsConflictThenSuccessfulStatusIsEmitted() {
+    givenValidUsage();
+    givenAzureContextForUsage();
+    wireMockResource.stubAzureMarketplaceSubmitUsageEventForReturnsStatus(
+        contextForUsage, HttpStatus.SC_CONFLICT);
+
+    whenSendUsage();
+
+    var actual = thenStatusIsEmitted();
+    assertEquals(BillableUsage.Status.SUCCEEDED, actual.getStatus());
+    assertNull(actual.getErrorCode());
+  }
+
+  @Test
+  void testAzureMarketplaceReturnsRateLimitThenFailedStatusIsEmitted() {
+    givenValidUsage();
+    givenAzureContextForUsage();
+    wireMockResource.stubAzureMarketplaceSubmitUsageEventForReturnsStatus(
+        contextForUsage, Status.TOO_MANY_REQUESTS.getStatusCode());
+
+    whenSendUsage();
+
+    var actual = thenStatusIsEmitted();
+    assertEquals(BillableUsage.Status.FAILED, actual.getStatus());
+    assertEquals(BillableUsage.ErrorCode.MARKETPLACE_RATE_LIMIT, actual.getErrorCode());
   }
 
   @Test

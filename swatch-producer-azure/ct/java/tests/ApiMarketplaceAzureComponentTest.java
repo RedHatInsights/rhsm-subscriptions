@@ -20,28 +20,27 @@
  */
 package tests;
 
-import static api.AzureTestHelper.createUsageAggregate;
 import static com.redhat.swatch.component.tests.utils.Topics.BILLABLE_USAGE_HOURLY_AGGREGATE;
-import static com.redhat.swatch.component.tests.utils.Topics.BILLABLE_USAGE_STATUS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import api.MessageValidators;
+import com.redhat.swatch.component.tests.api.TestPlanName;
 import com.redhat.swatch.component.tests.utils.AwaitilitySettings;
 import com.redhat.swatch.component.tests.utils.AwaitilityUtils;
-import domain.Product;
+import java.math.BigDecimal;
 import java.time.Duration;
+import org.candlepin.subscriptions.billable.usage.BillableUsage.ErrorCode;
 import org.candlepin.subscriptions.billable.usage.BillableUsage.Status;
-import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
-import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 public class ApiMarketplaceAzureComponentTest extends BaseAzureComponentTest {
 
-  private static final double TOTAL_USAGE = 2.0;
-
+  @TestPlanName("producer-azure-marketplace-TC002")
   @Test
   public void testAzureMarketplaceTakesTooLongToRespond() {
     // Setup
-    var usage = givenUsageForProduct(Product.RHEL_FOR_X86_ELS_PAYG_ADDON);
+    var usage = givenAzureUsage();
 
     // Setup Azure Wiremock endpoints
     wiremock.setupAzureUsageContext(azureResourceId, billingAccountId);
@@ -50,25 +49,66 @@ public class ApiMarketplaceAzureComponentTest extends BaseAzureComponentTest {
     // Send billable usage message to Kafka
     kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, usage);
 
-    // Verify Azure usage endpoint was called 4 times (1 initial attempt + 3 retries)
+    // Verify Azure usage endpoint was retried (initial attempt + configured retries)
+    var expectedRequests = expectedRequestsAfterRetries("AZURE_SEND_RETRIES");
     AwaitilityUtils.untilAsserted(
         () -> {
           int actualCallCount = wiremock.countAzureUsageRequests();
-          Assertions.assertEquals(
-              4,
+          assertEquals(
+              expectedRequests,
               actualCallCount,
-              "Expected 4 calls (1 initial + 3 retries), but found " + actualCallCount);
+              "Expected "
+                  + expectedRequests
+                  + " calls (1 initial + retries), but found "
+                  + actualCallCount);
         },
         AwaitilitySettings.usingTimeout(Duration.ofSeconds(40)));
     // Verify status topic shows "failed"
-    kafkaBridge.waitForKafkaMessage(
-        BILLABLE_USAGE_STATUS,
-        MessageValidators.aggregateMatches(billingAccountId, Status.FAILED),
-        1);
+    assertStatus(usage, Status.FAILED, ErrorCode.UNKNOWN);
   }
 
-  private BillableUsageAggregate givenUsageForProduct(Product product) {
-    return createUsageAggregate(
-        product.getName(), billingAccountId, product.getFirstMetric().getId(), TOTAL_USAGE, orgId);
+  @TestPlanName("producer-azure-marketplace-TC003")
+  @Test
+  void shouldReportAlreadySubmittedUsageAsSuccessful() {
+    var usage = givenAzureUsage();
+    wiremock.setupAzureUsageContext(azureResourceId, billingAccountId);
+    wiremock.setupAzureMarketplaceError(azureResourceId, 409);
+
+    kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, usage);
+
+    assertNotNull(assertStatus(usage, Status.SUCCEEDED, null).getBilledOn());
+    assertEquals(1, wiremock.countAzureUsageRequests());
+    service.logs().assertContains("WARN", "Azure Marketplace returned usage status=Duplicate");
+  }
+
+  @TestPlanName("producer-azure-marketplace-TC004")
+  @Test
+  @Tag("unhappy")
+  void shouldReportMarketplaceRateLimitAfterRetries() {
+    var usage = givenAzureUsage();
+    wiremock.setupAzureUsageContext(azureResourceId, billingAccountId);
+    wiremock.setupAzureMarketplaceError(azureResourceId, 429);
+
+    kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, usage);
+
+    assertStatus(usage, Status.FAILED, ErrorCode.MARKETPLACE_RATE_LIMIT);
+    assertEquals(
+        expectedRequestsAfterRetries("AZURE_SEND_RETRIES"), wiremock.countAzureUsageRequests());
+  }
+
+  @TestPlanName("producer-azure-marketplace-TC007")
+  @Test
+  @Tag("unhappy")
+  void shouldReportRejectedUsageAsFailed() {
+    var usage = givenAzureUsage();
+    usage.setTotalValue(BigDecimal.ZERO);
+    wiremock.setupAzureUsageContext(azureResourceId, billingAccountId);
+    wiremock.setupAzureMarketplaceError(azureResourceId, 400);
+
+    kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, usage);
+
+    assertStatus(usage, Status.FAILED, ErrorCode.UNKNOWN);
+    assertEquals(1, wiremock.countAzureUsageRequests());
+    wiremock.verifyAzureUsage(azureResourceId, 0.0, "vcpu_hours");
   }
 }

@@ -23,11 +23,17 @@ package tests;
 import static api.AzureTestHelper.createUsageAggregate;
 import static com.redhat.swatch.component.tests.utils.Topics.BILLABLE_USAGE_HOURLY_AGGREGATE;
 import static com.redhat.swatch.component.tests.utils.Topics.BILLABLE_USAGE_STATUS;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import api.MessageValidators;
+import com.redhat.swatch.component.tests.api.TestPlanName;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import org.candlepin.subscriptions.billable.usage.BillableUsage;
+import org.candlepin.subscriptions.billable.usage.BillableUsage.ErrorCode;
 import org.candlepin.subscriptions.billable.usage.BillableUsage.Status;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
 import org.junit.jupiter.api.Tag;
@@ -36,34 +42,17 @@ import org.junit.jupiter.api.Test;
 public class SimpleAzureComponentTest extends BaseAzureComponentTest {
 
   /** Verify billable usage sent to Azure with Succeeded status */
+  @TestPlanName("producer-azure-usage-TC001")
   @Test
   public void testValidAzureUsageMessages() {
-    // Setup
-
-    String productId = "rhel-for-x86-els-payg-addon";
-    String metricId = "vCPUs";
-    String billingAccountId = UUID.randomUUID().toString();
-    String azureResourceId = UUID.randomUUID().toString();
-    String orgId = "123456";
-    double totalValue = 2.0;
-    String dimension = "vcpu_hours";
-
-    // Setup Azure Wiremock endpoints
+    var usage = givenAzureUsage();
+    usage.setWindowTimestamp(OffsetDateTime.now(ZoneOffset.UTC).minusHours(23));
     wiremock.setupAzureUsageContext(azureResourceId, billingAccountId);
 
-    // Send billable usage message to Kafka
-    BillableUsageAggregate aggregateData =
-        createUsageAggregate(productId, billingAccountId, metricId, totalValue, orgId);
-    kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, aggregateData);
+    kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, usage);
 
-    // Verify status topic shows "succeeded"
-    kafkaBridge.waitForKafkaMessage(
-        BILLABLE_USAGE_STATUS,
-        MessageValidators.aggregateMatches(billingAccountId, Status.SUCCEEDED),
-        1);
-
-    // Verify Azure usage was sent to Azure
-    wiremock.verifyAzureUsage(azureResourceId, totalValue, dimension);
+    assertNotNull(assertStatus(usage, Status.SUCCEEDED, null).getBilledOn());
+    wiremock.verifyAzureUsage(azureResourceId, usage.getTotalValue().doubleValue(), "vcpu_hours");
   }
 
   /** Verify billable usage with invalid timestamp format is handled properly */
@@ -144,36 +133,58 @@ public class SimpleAzureComponentTest extends BaseAzureComponentTest {
     wiremock.verifyAzureUsage(azureResourceId, totalValue, dimension);
   }
 
+  @TestPlanName("producer-azure-contracts-TC001")
   @Test
   @Tag("unhappy")
   public void testSubscriptionNotFound() {
-    // Setup
-    String productId = "rhel-for-x86-els-payg-addon";
-    String metricId = "vCPUs";
-    String billingAccountId = UUID.randomUUID().toString();
-    String azureResourceId = UUID.randomUUID().toString();
-    String orgId = "123456";
-    double totalValue = 2.0;
-
-    // Setup Azure Wiremock endpoints
+    var usage = givenAzureUsage();
     wiremock.setupAzureUsageContextToReturnSubscriptionNotFound(billingAccountId);
 
-    // Send clean billable usage message to Kafka
-    BillableUsageAggregate aggregateData =
-        createUsageAggregate(productId, billingAccountId, metricId, totalValue, orgId);
-    kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, aggregateData);
+    assertContractsFailure(usage, ErrorCode.SUBSCRIPTION_NOT_FOUND);
+    service.logs().assertContains("Subscription not found", usage.getAggregateId().toString());
+  }
 
-    // Make sure kafka responds with subscription not found
-    kafkaBridge.waitForKafkaMessage(
-        BILLABLE_USAGE_STATUS,
-        MessageValidators.aggregateFailure(
-            billingAccountId, BillableUsage.ErrorCode.SUBSCRIPTION_NOT_FOUND),
-        1);
+  @TestPlanName("producer-azure-contracts-TC002")
+  @Test
+  @Tag("unhappy")
+  void shouldReportTerminatedSubscription() {
+    var usage = givenAzureUsage();
+    wiremock.setupAzureUsageContextError(billingAccountId, 404, Map.of("code", "CONTRACTS1005"));
 
-    // Verify service produces appropriate log
-    service.logs().assertContains("Subscription not found", "aggregate=BillableUsageAggregate(");
+    assertContractsFailure(usage, ErrorCode.SUBSCRIPTION_TERMINATED);
+  }
 
-    // Verify that no usage was sent to Azure
-    wiremock.verifyNoAzureUsage(azureResourceId);
+  @TestPlanName("producer-azure-contracts-TC003")
+  @Test
+  @Tag("unhappy")
+  void shouldReportOldUsageAsInactiveWhenSubscriptionIsMissing() {
+    var usage = givenAzureUsage();
+    var oldSnapshot = snapshotOutsideAzureUsageWindow();
+    usage.setWindowTimestamp(oldSnapshot);
+    usage.setSnapshotDates(Set.of(oldSnapshot));
+    wiremock.setupAzureUsageContextToReturnSubscriptionNotFound(billingAccountId);
+
+    assertContractsFailure(usage, ErrorCode.INACTIVE);
+  }
+
+  @TestPlanName("producer-azure-contracts-TC005")
+  @Test
+  @Tag("unhappy")
+  void shouldReportUsageContextLookupFailureAfterRetries() {
+    var usage = givenAzureUsage();
+    wiremock.setupAzureUsageContextError(billingAccountId, 500, Map.of("message", "Server error"));
+
+    assertContractsFailure(usage, ErrorCode.USAGE_CONTEXT_LOOKUP);
+    assertEquals(
+        expectedRequestsAfterRetries("AZURE_USAGE_CONTEXT_LOOKUP_RETRIES"),
+        wiremock.countAzureUsageContextRequests());
+  }
+
+  private void assertContractsFailure(BillableUsageAggregate usage, ErrorCode errorCode) {
+    kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, usage);
+
+    assertStatus(usage, Status.FAILED, errorCode);
+    assertEquals(0, wiremock.countRequests("/oauth2/token"));
+    assertEquals(0, wiremock.countAzureUsageRequests());
   }
 }
