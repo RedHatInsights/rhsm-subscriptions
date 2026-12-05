@@ -10,6 +10,11 @@
     </createIndex>
   </changeSet>
   <changeSet id="202406051539-02" author="awood" dbms="postgresql">
+    <preConditions onFail="MARK_RAN">
+      <not>
+        <tableExists tableName="DATABASECHANGELOGLOCK_SWATCH_CONTRACTS"/>
+      </not>
+    </preConditions>
     <comment>
       See SWATCH-2579.  Quantity changes on a subscription were resulting in the
       creation of a new subscription for that quantity after every subscription sync
