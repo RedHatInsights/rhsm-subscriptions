@@ -39,9 +39,11 @@ import com.redhat.swatch.hbi.events.services.HbiHostRelationshipService;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -96,24 +98,68 @@ public class HostEventHandlerService {
       Host targetHost, HbiHostCreateUpdateEvent originalHbiEvent, OffsetDateTime eventTimestamp) {
     NormalizedFacts facts = factNormalizer.normalize(targetHost);
 
+    // Resolve the dependant relationships before performing any updates.
+    List<HbiHostRelationship> dependants = dependantRelationships(facts);
+
+    // Lock every relationship this event will update, in canonical order, before applying
+    // any updates. An event for a hypervisor and a concurrent event for one of its guests
+    // update the same rows in opposite orders; locking all affected rows upfront in a
+    // consistent order prevents those transactions from deadlocking on
+    // hbi_host_relationship row locks.
+    lockRelationshipsForUpdate(facts.getInventoryId(), dependants);
+
+    // The updates themselves are applied target-first: dependant refreshes re-read
+    // relationship state (e.g. guest counts, hypervisor lookups) that must reflect the
+    // target's update, so the update order cannot be changed.
     List<Event> toSend = new ArrayList<>();
     // Need to update the host relationship always.
     toSend.add(updateHostRelationship(facts, targetHost, originalHbiEvent, eventTimestamp));
 
     // Update the dependant relationships based on what type of host it is.
+    dependants.forEach(dependant ->
+        toSend.add(refreshHost(NormalizedEventType.INSTANCE_UPDATED, dependant, eventTimestamp)));
+    return toSend;
+  }
+
+  /**
+   * Resolves the relationships that depend on the target host: the unmapped guests when the target
+   * is a hypervisor, or the hypervisor when the target is a mapped guest.
+   *
+   * @param facts the normalized facts of the target host.
+   * @return the dependant relationships, in no particular order; empty if none.
+   */
+  private List<HbiHostRelationship> dependantRelationships(NormalizedFacts facts) {
     if (facts.isHypervisor()) {
       // Incoming event was for a hypervisor. Update all existing guest relationships
       // for this host so that the mapped/unmapped status of the guests change.
-      toSend.addAll(
-          updateUnmappedGuestRelationships(
-              facts.getOrgId(), facts.getSubscriptionManagerId(), eventTimestamp));
-    } else if (facts.isGuest() && !facts.isUnmappedGuest()) {
+      return relationshipService.getUnmappedGuests(
+          facts.getOrgId(), facts.getSubscriptionManagerId());
+    }
+    if (facts.isGuest() && !facts.isUnmappedGuest()) {
       // Incoming event was for a mapped guest. Update the hypervisor relationship
       // so that any applicable changes are sent via the swatch event.
-      updateHypervisorRelationship(facts.getOrgId(), facts.getHypervisorUuid(), eventTimestamp)
-          .ifPresent(toSend::add);
+      return relationshipService
+          .findHypervisor(facts.getOrgId(), facts.getHypervisorUuid())
+          .stream()
+          .toList();
     }
-    return toSend;
+    return List.of();
+  }
+
+  /**
+   * Acquires pessimistic locks on all relationships the event will update or delete, in canonical
+   * order (ordered by row id), so that concurrent transactions touching overlapping sets of rows
+   * acquire the row locks in the same order and cannot deadlock. Rows that do not exist yet (e.g. a
+   * relationship for a host seen for the first time) are simply not locked.
+   */
+  private void lockRelationshipsForUpdate(
+      UUID targetInventoryId, List<HbiHostRelationship> dependants) {
+    Set<UUID> inventoryIds = new HashSet<>();
+    if (targetInventoryId != null) {
+      inventoryIds.add(targetInventoryId);
+    }
+    dependants.forEach(dependant -> inventoryIds.add(dependant.getInventoryId()));
+    relationshipService.lockRelationships(inventoryIds);
   }
 
   /**
@@ -164,58 +210,66 @@ public class HostEventHandlerService {
     return buildEvent(NormalizedEventType.INSTANCE_DELETED, facts, host, deleteTimestamp);
   }
 
-  public Optional<HbiHostRelationship> removeHostRelationship(String orgId, UUID inventoryUuid) {
-    return relationshipService.deleteHostRelationship(orgId, inventoryUuid);
-  }
-
-  protected Optional<Event> updateHypervisorRelationship(
-      String orgId, String hypervisorUuid, OffsetDateTime eventTimestamp) {
-    // Make sure that the guest's hypervisor data is up to date.
-    Optional<HbiHostRelationship> hypervisor =
-        relationshipService.findHypervisor(orgId, hypervisorUuid);
-    return hypervisor.map(
-        h -> refreshHost(NormalizedEventType.INSTANCE_UPDATED, h, eventTimestamp));
-  }
-
-  protected List<Event> updateUnmappedGuestRelationships(
-      String orgId, String hypervisorSubscriptionManagerId, OffsetDateTime eventTimestamp) {
-    if (StringUtils.isBlank(hypervisorSubscriptionManagerId)) {
-      // A host can only be a hypervisor if it is mapped by subscriptionManagerId.
+  /**
+   * Deletes the relationship for the given host and updates all dependant relationships, returning
+   * the events representing the resulting host changes. If no relationship exists for the host
+   * (never seen by this service), an empty list is returned.
+   *
+   * @param orgId the org ID of the host being deleted.
+   * @param inventoryId the inventory ID of the host being deleted.
+   * @param deleteTimestamp the timestamp of the originating delete event.
+   * @return the swatch events representing the deletion and any dependant changes; empty if no
+   *     relationship existed for the host.
+   */
+  public List<Event> deleteHostRelationshipAndAllDependants(
+      String orgId, UUID inventoryId, OffsetDateTime deleteTimestamp) {
+    Optional<HbiHostRelationship> toDelete =
+        relationshipService.findRelationship(orgId, inventoryId);
+    if (toDelete.isEmpty()) {
       return List.of();
     }
+    HbiHostRelationship target = toDelete.get();
 
-    // Reprocess any unmapped guests and resend an event with updated measurements.
-    return relationshipService.getUnmappedGuests(orgId, hypervisorSubscriptionManagerId).stream()
-        .map(unmapped ->
-            refreshGuest(NormalizedEventType.INSTANCE_UPDATED, unmapped, eventTimestamp))
-        .toList();
-  }
+    // Resolve the dependant relationships before performing any updates.
+    List<HbiHostRelationship> dependants = deleteDependantRelationships(target);
 
-  protected List<Event> updateMappedGuestRelationships(
-      String orgId, String hypervisorSubscriptionManagerId, OffsetDateTime eventTimestamp) {
-    if (StringUtils.isBlank(hypervisorSubscriptionManagerId)) {
-      // A host can only be a hypervisor if it is mapped by subscriptionManagerId.
-      return List.of();
-    }
+    // Lock every relationship this event will update or delete, in canonical order, before
+    // applying any changes; see updateHostRelationshipAndAllDependants for the rationale.
+    lockRelationshipsForUpdate(target.getInventoryId(), dependants);
 
-    // Reprocess any mapped guests and resend an event with updated measurements.
-    return relationshipService.getMappedGuests(orgId, hypervisorSubscriptionManagerId).stream()
-        .map(unmapped ->
-            refreshGuest(NormalizedEventType.INSTANCE_UPDATED, unmapped, eventTimestamp))
-        .toList();
+    // The delete is applied before the dependant refreshes: the refreshes re-read relationship
+    // state (e.g. guest counts, hypervisor lookups) that must reflect the deletion, so the
+    // order cannot be changed.
+    List<Event> toSend = new ArrayList<>();
+    relationshipService.deleteRelationship(target);
+    // Add an event to notify that the host instance has been deleted.
+    toSend.add(createDeleteHostEvent(target, deleteTimestamp));
+
+    // Update the dependant relationships based on what type of host was deleted.
+    dependants.forEach(dependant ->
+        toSend.add(refreshHost(NormalizedEventType.INSTANCE_UPDATED, dependant, deleteTimestamp)));
+    return toSend;
   }
 
   /**
-   * Refresh an unmapped guest's measurements and create a new Event representing these changes.
+   * Resolves the relationships that depend on the host being deleted: the mapped guests when the
+   * deleted host is a hypervisor, or the hypervisor when the deleted host is a guest.
    *
-   * @param guestRelationship the unmapped guests hypervisor relationship.
-   * @return a new Event representing the host's new state.
+   * @param deleted the relationship of the host being deleted.
+   * @return the dependant relationships, in no particular order; empty if none.
    */
-  private Event refreshGuest(
-      NormalizedEventType eventType,
-      HbiHostRelationship guestRelationship,
-      OffsetDateTime hypervisorTimestamp) {
-    return refreshHost(eventType, guestRelationship, hypervisorTimestamp);
+  private List<HbiHostRelationship> deleteDependantRelationships(HbiHostRelationship deleted) {
+    if (StringUtils.isBlank(deleted.getHypervisorUuid())) {
+      // The deleted host was a hypervisor. Update any mapped guest relationships that are still
+      // associated with this hypervisor and may not yet be deleted.
+      return relationshipService.getMappedGuests(
+          deleted.getOrgId(), deleted.getSubscriptionManagerId());
+    }
+    // The deleted host was a guest. Update the associated hypervisor if it exists.
+    return relationshipService
+        .findHypervisor(deleted.getOrgId(), deleted.getHypervisorUuid())
+        .stream()
+        .toList();
   }
 
   protected Event buildEvent(

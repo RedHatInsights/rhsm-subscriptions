@@ -22,14 +22,10 @@ package com.redhat.swatch.hbi.events.processing.handlers;
 
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostDeleteEvent;
 import com.redhat.swatch.hbi.events.normalization.NormalizedEventType;
-import com.redhat.swatch.hbi.events.repository.HbiHostRelationship;
 import jakarta.enterprise.context.ApplicationScoped;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.candlepin.subscriptions.json.Event;
 
 @Slf4j
@@ -58,37 +54,20 @@ public class DeleteHostHandler implements HbiEventHandler<HbiHostDeleteEvent> {
   @Override
   public List<Event> handleEvent(HbiHostDeleteEvent deleteEvent) {
     log.debug("Handling hbi host delete event: {}", deleteEvent);
-    Optional<HbiHostRelationship> deleted =
-        handlerService.removeHostRelationship(deleteEvent.getOrgId(), deleteEvent.getId());
+    List<Event> hostChangeEvents =
+        handlerService.deleteHostRelationshipAndAllDependants(
+            deleteEvent.getOrgId(),
+            deleteEvent.getId(),
+            deleteEvent.getTimestamp().toOffsetDateTime());
 
-    List<Event> hostChangeEvents = new ArrayList<>();
-
-    if (deleted.isPresent()) {
-      OffsetDateTime eventDate = deleteEvent.getTimestamp().toOffsetDateTime();
-      // Add an event to notify that the host instance has been deleted.
-      hostChangeEvents.add(handlerService.createDeleteHostEvent(deleted.get(), eventDate));
-
-      if (StringUtils.isBlank(deleted.get().getHypervisorUuid())) {
-        // Update any mapped guest relationships that are still associated with this hypervisor
-        // and may not yet be deleted.
-        hostChangeEvents.addAll(
-            handlerService.updateMappedGuestRelationships(
-                deleted.get().getOrgId(), deleted.get().getSubscriptionManagerId(), eventDate));
-      } else {
-        // Update the associated hypervisor if it exists.
-        handlerService
-            .updateHypervisorRelationship(
-                deleted.get().getOrgId(), deleted.get().getHypervisorUuid(), eventDate)
-            .ifPresent(hostChangeEvents::add);
-      }
-    } else {
+    if (hostChangeEvents.isEmpty()) {
       // Because there was no existing relationship for this instance (never seen by this service),
       // we send a swatch delete event with whatever host data we know from the event. There will
       // be no hypervisor/guests updates required because the host was not seen by the service
       // and therefor has no impact.
       log.debug(
           "A host relationship did not exist for this HBI delete event. Sending minimal event to swatch.");
-      hostChangeEvents.add(createMinimalDeleteEvent(deleteEvent));
+      hostChangeEvents = new ArrayList<>(List.of(createMinimalDeleteEvent(deleteEvent)));
     }
     return hostChangeEvents;
   }

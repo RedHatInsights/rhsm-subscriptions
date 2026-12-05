@@ -24,6 +24,7 @@ import com.redhat.swatch.hbi.events.repository.HbiHostRelationship;
 import com.redhat.swatch.hbi.events.repository.HbiHostRelationshipRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -56,6 +57,16 @@ public class HbiHostRelationshipService {
     repository.persist(
         updateRelationship(
             relationship, subscriptionManagerId, hypervisorUuid, isUnmapped, hbiHostFactJson));
+  }
+
+  /**
+   * Locks the relationships for the given inventory IDs in canonical order so that concurrent
+   * transactions updating overlapping sets of relationships cannot deadlock.
+   *
+   * @see HbiHostRelationshipRepository#lockByInventoryIds
+   */
+  public void lockRelationships(Collection<UUID> inventoryIds) {
+    repository.lockByInventoryIds(inventoryIds);
   }
 
   public List<HbiHostRelationship> getUnmappedGuests(String orgId, String hypervisorUuid) {
@@ -104,12 +115,13 @@ public class HbiHostRelationshipService {
     return repository.findByOrgIdAndSubscriptionManagerId(orgId, hypervisorId);
   }
 
-  public Optional<HbiHostRelationship> deleteHostRelationship(String orgId, UUID inventoryId) {
-    log.info("Deleting host relationship with inventoryId={}", inventoryId);
-    Optional<HbiHostRelationship> toDelete =
-        repository.findByOrgIdAndInventoryId(orgId, inventoryId);
-    toDelete.ifPresent(repository::delete);
-    return toDelete;
+  public Optional<HbiHostRelationship> findRelationship(String orgId, UUID inventoryId) {
+    return repository.findByOrgIdAndInventoryId(orgId, inventoryId);
+  }
+
+  public void deleteRelationship(HbiHostRelationship relationship) {
+    log.info("Deleting host relationship with inventoryId={}", relationship.getInventoryId());
+    repository.delete(relationship);
   }
 
   public long getTotal() {
