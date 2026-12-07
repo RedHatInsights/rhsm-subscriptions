@@ -82,6 +82,10 @@ parameters:
     value: '@hourly'
   - name: PURGE_REMITTANCE_SCHEDULE
     value: 0 3 * * *
+  - name: REMITTANCE_RETENTION_DURATION
+    value: '1825d'
+  - name: REMITTANCE_STATUS_STUCK_DURATION
+    value: '1d'
   - name: BILLING_PRODUCER_BACK_OFF_INITIAL_INTERVAL
     value: '1000ms'
   - name: BILLING_PRODUCER_BACK_OFF_MAX_INTERVAL
@@ -300,6 +304,10 @@ objects:
               value: ${QUARKUS_PROFILE}
             - name: KAFKA_BILLABLE_USAGE_PARTITIONS
               value: ${KAFKA_BILLABLE_USAGE_PARTITIONS}
+            - name: REMITTANCE_RETENTION_DURATION
+              value: ${REMITTANCE_RETENTION_DURATION}
+            - name: REMITTANCE_STATUS_STUCK_DURATION
+              value: ${REMITTANCE_STATUS_STUCK_DURATION}
             - name: CONTRACT_CLIENT_BACK_OFF_INITIAL_INTERVAL_MILLIS
               value: '1000ms'
             - name: CONTRACT_CLIENT_BACK_OFF_MAX_INTERVAL_MILLIS
