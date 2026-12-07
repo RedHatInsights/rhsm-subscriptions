@@ -69,7 +69,7 @@ public class HbiEventConsumer {
   @Timed(TIMED_EVENTS_METRIC)
   @Incoming(HBI_HOST_EVENTS_IN)
   @RetryWithExponentialBackoff(
-      maxRetries = "${SWATCH_EVENT_PRODUCER_MAX_ATTEMPTS:1}",
+      maxRetries = "${SWATCH_EVENT_PRODUCER_MAX_ATTEMPTS:3}",
       delay = "${SWATCH_EVENT_PRODUCER_BACK_OFF_INITIAL_INTERVAL:1s}",
       maxDelay = "${SWATCH_EVENT_PRODUCER_BACK_OFF_MAX_INTERVAL:60s}",
       factor = "${SWATCH_EVENT_PRODUCER_BACK_OFF_MULTIPLIER:2}")
