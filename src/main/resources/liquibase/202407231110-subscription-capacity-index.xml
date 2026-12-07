@@ -17,8 +17,10 @@
   </changeSet>
   <changeSet id="202407231110-02" author="khowell">
     <preConditions onFail="MARK_RAN">
+      <!-- Skip when swatch-contracts owns the schema: SWATCH-2418 drops subscription_id,
+           so this index on (sku, subscription_id, start_date) cannot be created. -->
       <not>
-        <indexExists tableName="subscription" indexName="subscription_sku_subs_id_start_date_idx"/>
+        <tableExists tableName="DATABASECHANGELOGLOCK_SWATCH_CONTRACTS"/>
       </not>
     </preConditions>
     <createIndex tableName="subscription" indexName="subscription_sku_subs_id_start_date_idx">
