@@ -69,8 +69,6 @@ objects:
                   value: ${IQE_TEST_IMPORTANCE}
                 - name: IQE_PARALLEL_WORKER_COUNT
                   value: ${IQE_PARALLEL_WORKER_COUNT}
-                - name: IQE_RP_ARGS
-                  value: "true"
                 - name: IQE_IBUTSU_SOURCE
                   value: "rhsm-stage-${IMAGE_TAG}"
                 - name: IQE_SOURCE_PIPELINE
