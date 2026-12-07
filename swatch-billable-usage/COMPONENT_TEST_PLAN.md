@@ -795,6 +795,38 @@ These scenarios verify that contract coverage applies independently to managed a
 - **Expected Result:**  
   - Failed marketplace feedback updates remittance lifecycle fields
 
+**billable-usage-status-TC005 - Preserve SUCCEEDED remittance when FAILED status arrives**
+
+- **Description:** Verify a later FAILED status does not change a remittance that has already succeeded.  
+- **Setup:**  
+  - Create a pending target remittance and a separate pending probe remittance (no contract coverage)  
+  - Update the target remittance to `SUCCEEDED` with a billedOn timestamp  
+- **Action:**  
+  - Publish a later status aggregate referencing both remittances with `status=FAILED` and `errorCode=MARKETPLACE_RATE_LIMIT`  
+- **Verification:**  
+  - Probe remittance reaches `FAILED`, confirming the consumer processed the aggregate  
+  - Target remittance remains `SUCCEEDED`  
+  - The target's original `billedOn` timestamp remains set  
+  - Target `errorCode` remains null  
+- **Expected Result:**  
+  - A finalized successful remittance is not changed by later failure feedback
+
+**billable-usage-status-TC006 - Preserve FAILED remittance when SUCCEEDED status arrives**
+
+- **Description:** Verify a later SUCCEEDED status does not change a remittance that has already failed.  
+- **Setup:**  
+  - Create a pending target remittance and a separate pending probe remittance (no contract coverage)  
+  - Update the target remittance to `FAILED` with `errorCode=MARKETPLACE_RATE_LIMIT`  
+- **Action:**  
+  - Publish a later status aggregate referencing both remittances with `status=SUCCEEDED` and billedOn  
+- **Verification:**  
+  - Probe remittance reaches `SUCCEEDED`, confirming the consumer processed the aggregate  
+  - Target remittance remains `FAILED`  
+  - Target `errorCode` remains `MARKETPLACE_RATE_LIMIT`  
+  - Target `billedOn` remains null  
+- **Expected Result:**  
+  - A finalized failed remittance is not changed by later success feedback
+
 ---
 
 ## Negative and Resilience
