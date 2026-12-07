@@ -80,7 +80,7 @@ public class AwsBillableUsageAggregateConsumer {
   private final Counter rejectedCounter;
   private final Counter ignoreCounter;
   private final DefaultApi contractsApi;
-  private final AwsMarketplaceMeteringClientFactory awsMarketplaceMeteringClientFactory;
+  private final AwsMarketplaceMeteringClientFactory clientFactory;
   private final Optional<Boolean> isDryRun;
   private final Duration awsUsageWindow;
   private final BillableUsageStatusProducer billableUsageStatusProducer;
@@ -90,7 +90,7 @@ public class AwsBillableUsageAggregateConsumer {
   public AwsBillableUsageAggregateConsumer(
       MeterRegistry meterRegistry,
       @RestClient DefaultApi contractsApi,
-      AwsMarketplaceMeteringClientFactory awsMarketplaceMeteringClientFactory,
+      AwsMarketplaceMeteringClientFactory clientFactory,
       @ConfigProperty(name = "ENABLE_AWS_DRY_RUN") Optional<Boolean> isDryRun,
       @ConfigProperty(name = "AWS_MARKETPLACE_USAGE_WINDOW") Duration awsUsageWindow,
       BillableUsageStatusProducer billableUsageStatusProducer,
@@ -100,7 +100,7 @@ public class AwsBillableUsageAggregateConsumer {
     ignoreCounter = meterRegistry.counter("swatch_aws_marketplace_batch_ignored_total");
     this.meteredTotalCounter = Counter.builder(METERED_TOTAL_METRIC).withRegistry(meterRegistry);
     this.contractsApi = contractsApi;
-    this.awsMarketplaceMeteringClientFactory = awsMarketplaceMeteringClientFactory;
+    this.clientFactory = clientFactory;
     this.isDryRun = isDryRun;
     this.awsUsageWindow = awsUsageWindow;
     this.billableUsageStatusProducer = billableUsageStatusProducer;
@@ -280,10 +280,8 @@ public class AwsBillableUsageAggregateConsumer {
           log, billableUsageAggregate, "Sending usage request to AWS: {}", request);
     }
 
-    try {
-      MarketplaceMeteringClient marketplaceMeteringClient =
-          awsMarketplaceMeteringClientFactory.buildMarketplaceMeteringClient(context);
-      BatchMeterUsageResponse response = send(marketplaceMeteringClient, request);
+    try (var client = clientFactory.buildMarketplaceMeteringClient(context)) {
+      BatchMeterUsageResponse response = send(client, request);
       log.debug("{}", response);
       if (!response.unprocessedRecords().isEmpty()) {
         rejectedCounter.increment(response.unprocessedRecords().size());

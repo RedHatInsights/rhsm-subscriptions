@@ -20,12 +20,15 @@
  */
 package com.redhat.swatch.aws.file;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.RemovalCause;
 import com.redhat.swatch.aws.exception.AwsMissingCredentialsException;
+import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import java.util.HashMap;
-import java.util.Map;
-import lombok.extern.slf4j.Slf4j;
+import java.time.Duration;
+import software.amazon.awssdk.auth.credentials.AwsCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.profiles.ProfileFile;
@@ -33,25 +36,29 @@ import software.amazon.awssdk.profiles.ProfileFile;
 /**
  * Loads AWS credentials by looking them up in AWS config by profile name.
  *
- * <p>Assumes the profile name will be the seller account. Creates and caches a single
- * ProfileCredentialsProvider per seller account, in order to avoid repeated role assumption API
- * operations.
+ * <p>Seller-account providers are reused from a bounded cache.
  */
 @ApplicationScoped
-@Slf4j
 public class AwsCredentialsLookup {
 
-  private final Map<String, ProfileCredentialsProvider> awsCredentialMap = new HashMap<>();
+  private final Cache<String, ProfileCredentialsProvider> cache =
+      Caffeine.newBuilder()
+          .maximumSize(100)
+          .expireAfterAccess(Duration.ofHours(1))
+          .removalListener(AwsCredentialsLookup::onRemoval)
+          .build();
 
   @Inject ProfileFile profileFile;
 
-  public synchronized AwsCredentialsProvider getCredentialsProvider(String awsSellerAccount) {
-    return awsCredentialMap.computeIfAbsent(awsSellerAccount, this::createCredentialsFromProfile);
+  public AwsCredentialsProvider getCredentialsProvider(String awsSellerAccount) {
+    ProfileCredentialsProvider cached =
+        cache.get(awsSellerAccount, this::createCredentialsFromProfile);
+    // return a new instance of the provider, so the original cache provider is not closed
+    // when closing the client.
+    return new NonCloseableCredentialsProvider(cached);
   }
 
   private ProfileCredentialsProvider createCredentialsFromProfile(String awsSellerAccount) {
-    // NOTE: it is useful to do this check here, because it allows us to catch missing credentials
-    // in a predictable way.
     if (profileFile.profile(awsSellerAccount).isEmpty()) {
       throw new AwsMissingCredentialsException(awsSellerAccount);
     }
@@ -59,5 +66,24 @@ public class AwsCredentialsLookup {
         .profileFile(profileFile)
         .profileName(awsSellerAccount)
         .build();
+  }
+
+  @PreDestroy
+  void closeAll() {
+    cache.invalidateAll();
+    cache.cleanUp();
+  }
+
+  private static void onRemoval(
+      String key, ProfileCredentialsProvider provider, RemovalCause cause) {
+    provider.close();
+  }
+
+  private record NonCloseableCredentialsProvider(AwsCredentialsProvider delegate)
+      implements AwsCredentialsProvider {
+    @Override
+    public AwsCredentials resolveCredentials() {
+      return delegate.resolveCredentials();
+    }
   }
 }

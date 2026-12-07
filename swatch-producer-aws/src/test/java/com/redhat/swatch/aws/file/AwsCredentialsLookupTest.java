@@ -20,8 +20,9 @@
  */
 package com.redhat.swatch.aws.file;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.redhat.swatch.aws.exception.AwsMissingCredentialsException;
@@ -34,43 +35,65 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
-import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.profiles.Profile;
 import software.amazon.awssdk.profiles.ProfileFile;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.marketplacemetering.MarketplaceMeteringClient;
+import software.amazon.awssdk.utils.SdkAutoCloseable;
 
 @QuarkusTest
 @QuarkusTestResource(
     value = InMemoryMessageBrokerKafkaResource.class,
     restrictToAnnotatedClass = true)
 class AwsCredentialsLookupTest {
-  private static final String AWS_SELLER_ACCOUNT = "123";
+  private static final String PROVIDER_TEST_SELLER_ACCOUNT = "provider-test-seller";
+  private static final String CACHE_TEST_SELLER_ACCOUNT = "cache-test-seller";
+  private static final String MISSING_AWS_SELLER_ACCOUNT = "missing";
 
   @InjectMock ProfileFile mockProfileFile;
   @Inject AwsCredentialsLookup lookup;
 
   @Test
   void testGetCredentialsProviderShouldThrowAwsMissingCredentialsException() {
-    givenUnknownAwsSellerAccount();
-    assertThrows(AwsMissingCredentialsException.class, this::whenGetCredentialsProvider);
+    when(mockProfileFile.profile(MISSING_AWS_SELLER_ACCOUNT)).thenReturn(Optional.empty());
+    assertThrows(
+        AwsMissingCredentialsException.class,
+        () -> lookup.getCredentialsProvider(MISSING_AWS_SELLER_ACCOUNT));
   }
 
   @Test
-  void testGetCredentialsProviderShouldReturnProvider() {
-    givenKnownAwsSellerAccount();
-    AwsCredentialsProvider provider = whenGetCredentialsProvider();
-    assertTrue(provider instanceof ProfileCredentialsProvider);
+  void testGetCredentialsProviderShouldReturnNonCloseableAdapter() {
+    givenKnownAwsSellerAccount(PROVIDER_TEST_SELLER_ACCOUNT);
+    AwsCredentialsProvider provider = whenGetCredentialsProvider(PROVIDER_TEST_SELLER_ACCOUNT);
+    assertFalse(provider instanceof SdkAutoCloseable);
   }
 
-  private void givenUnknownAwsSellerAccount() {
-    when(mockProfileFile.profile(AWS_SELLER_ACCOUNT)).thenReturn(Optional.empty());
+  @Test
+  void testCachedProviderIsNotClosedWithMarketplaceClient() {
+    givenKnownAwsSellerAccount(CACHE_TEST_SELLER_ACCOUNT);
+    AwsCredentialsProvider provider = whenGetCredentialsProvider(CACHE_TEST_SELLER_ACCOUNT);
+
+    whenCloseOneClientUsing(provider);
+
+    lookup.getCredentialsProvider(CACHE_TEST_SELLER_ACCOUNT);
+    verify(mockProfileFile).profile(CACHE_TEST_SELLER_ACCOUNT);
   }
 
-  private void givenKnownAwsSellerAccount() {
-    when(mockProfileFile.profile(AWS_SELLER_ACCOUNT))
+  private void givenKnownAwsSellerAccount(String sellerAccount) {
+    when(mockProfileFile.profile(sellerAccount))
         .thenReturn(Optional.of(Profile.builder().name("any").properties(Map.of()).build()));
   }
 
-  private AwsCredentialsProvider whenGetCredentialsProvider() {
-    return lookup.getCredentialsProvider(AWS_SELLER_ACCOUNT);
+  private AwsCredentialsProvider whenGetCredentialsProvider(String sellerAccount) {
+    return lookup.getCredentialsProvider(sellerAccount);
+  }
+
+  @SuppressWarnings("EmptyTryBlock")
+  private static void whenCloseOneClientUsing(AwsCredentialsProvider provider) {
+    try (var client =
+        MarketplaceMeteringClient.builder()
+            .region(Region.of("us-east-1"))
+            .credentialsProvider(provider)
+            .build()) {}
   }
 }
