@@ -32,4 +32,5 @@
   <include file="db/202610061200_replace_subscription_id_by_number.xml"/>
   <include file="db/202610201100_copy_contract_identifiers_to_subscription.xml"/>
   <include file="db/202611251200_drop_subscription_id.xml"/>
+  <include file="db/202612071200_preserve_null_sla_usage_in_subscription_capacity_view.xml"/>
 </databaseChangeLog>
