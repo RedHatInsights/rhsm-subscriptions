@@ -20,17 +20,43 @@
  */
 package org.candlepin.subscriptions.rbac;
 
+import java.net.URI;
 import lombok.Data;
 import lombok.ToString;
 
 @Data
-@ToString(exclude = "authClientSecret")
+@ToString(exclude = {"authClientSecret", "truststorePassword"})
 public class KesselProperties {
-  private String endpoint = "localhost:9000";
-  private boolean insecure = true;
+  private static final int GRPC_PORT = 9000;
+
+  private String endpoint;
+  private boolean authenticated;
   private long timeoutMs = 5000;
-  private String rbacBaseEndpoint = "http://localhost:8080";
   private String authOidcIssuer;
   private String authClientId;
   private String authClientSecret;
+  private String truststore;
+  private char[] truststorePassword;
+  private String truststoreType;
+
+  public String resolvedEndpoint() {
+    if (endpoint == null || endpoint.isBlank()) {
+      throw new IllegalStateException("Kessel endpoint is not configured");
+    }
+    if (!endpoint.contains("://")) {
+      return endpoint;
+    }
+    var uri = URI.create(endpoint);
+    var host = uri.getHost();
+    if (host == null) {
+      throw new IllegalArgumentException(
+          "Cannot resolve hostname from Kessel endpoint: " + endpoint);
+    }
+    String scheme = uri.getScheme();
+    if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+      throw new IllegalArgumentException("Unsupported Kessel endpoint scheme: " + scheme);
+    }
+    // Clowder advertises the HTTP(S) API endpoint; Kessel authorization uses gRPC on this port.
+    return host + ":" + GRPC_PORT;
+  }
 }

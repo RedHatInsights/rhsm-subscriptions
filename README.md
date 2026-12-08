@@ -278,6 +278,8 @@ These profiles control which components run:
 - **`dev`**: Development mode
   - Sets `DEV_MODE=true` (disables RBAC/CSRF checks)
   - Stub mode for external services
+  - Default Docker Compose WireMock stays HTTP-only on `localhost:8006`
+  - Kessel uses the explicit insecure local mode to reach plaintext mocks
   - Simplified logging
   - **⚠️ Never use in production or component tests!**
   
@@ -285,14 +287,14 @@ These profiles control which components run:
   - Profile composition: `api,worker,kafka-queue,local-ct`
   - Self-contained configuration (no dependency on `dev` profile)
   - Sets `DEV_MODE=false` (RBAC enabled, tests actually run!)
-  - Wiremock RBAC/Kessel stubs on `localhost:8006`
-  - `KESSEL_INSECURE=true` for gRPC without TLS
+  - Uses the existing HTTP-only WireMock on `localhost:8006`
+  - Kessel uses the explicit insecure test mode to reach plaintext mocks
   - Location: `src/main/resources/application-local-ct.yaml`
   
 - **`ephemeral-ct`**: Ephemeral namespace component tests (Bonfire/Konflux CI/CD)
   - Profile composition: `api,worker,kafka-queue,ephemeral-ct`
-  - Wiremock stubs on `wiremock-service:8000`
-  - `KESSEL_INSECURE` provided by ClowdApp deployment parameter
+  - Uses the existing HTTP-only WireMock on `wiremock-service:8000`
+  - Kessel uses the explicit insecure test mode to reach plaintext mocks
   - Contracts service URL: `http://wiremock-service:8000`
   - Location: `src/main/resources/application-ephemeral-ct.yaml`
 
@@ -317,6 +319,12 @@ SPRING_PROFILES_ACTIVE=api,worker,kafka-queue,dev ./mvnw spring-boot:run
 Component tests automatically apply the correct profile:
 - Local: `api,worker,kafka-queue,local-ct` (via `LocalSpringBootManagedResource`)
 - Ephemeral: `api,worker,kafka-queue,ephemeral-ct` (via bonfire deploy args)
+
+The default Docker Compose WireMock remains HTTP-only on `localhost:8006`.
+
+`KESSEL_INSECURE` defaults to `false`; local, test, and component-test profiles
+set it to `true` for plaintext mocks. In that mode, Kessel TLS and OAuth2
+authentication are disabled. Do not enable it in stage or production.
 
 Each profile has a `@Configuration` class that controls which components get activated. See `ApplicationConfiguration` for more details.
 

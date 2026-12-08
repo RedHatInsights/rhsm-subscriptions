@@ -26,7 +26,9 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.redhat.swatch.contract.PathUtils;
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
+import java.nio.file.Path;
 import java.util.Map;
 
 /**
@@ -34,6 +36,12 @@ import java.util.Map;
  * Bearer ({@code true}) vs PSK ({@code false}).
  */
 public class ExportApiAuthWireMockResource implements QuarkusTestResourceLifecycleManager {
+
+  private static final String STORE_PASSWORD = "password";
+  private static final Path TLS_RESOURCES =
+      Path.of(PathUtils.PROJECT_DIRECTORY, "../clients-core/src/test/resources")
+          .toAbsolutePath()
+          .normalize();
 
   private WireMockServer wireMockServer;
   private String authenticated = "true";
@@ -50,17 +58,26 @@ public class ExportApiAuthWireMockResource implements QuarkusTestResourceLifecyc
     wireMockServer =
         new WireMockServer(
             wireMockConfig()
-                .dynamicPort()
+                .httpDisabled(true)
+                .dynamicHttpsPort()
+                .keystorePath(TLS_RESOURCES.resolve("server.jks").toString())
+                .keystorePassword(STORE_PASSWORD)
                 .stubRequestLoggingDisabled(true)
                 .maxLoggedResponseSize(1000));
     wireMockServer.start();
     wireMockServer.stubFor(post(urlPathMatching("/internal/export/.*")).willReturn(ok()));
-    String base = wireMockServer.baseUrl();
+    String endpoint = "https://localhost:" + wireMockServer.httpsPort();
     return Map.of(
         "EXPORT_SERVICE_ENDPOINT",
-        base,
+        endpoint,
         "EXPORT_SERVICE_AUTHENTICATED",
         authenticated,
+        "EXPORT_SERVICE_TRUST_STORE_PATH",
+        TLS_RESOURCES.resolve("test-ca.jks").toString(),
+        "EXPORT_SERVICE_TRUST_STORE_PASSWORD",
+        STORE_PASSWORD,
+        "EXPORT_SERVICE_TRUST_STORE_TYPE",
+        "JKS",
         "SWATCH_EXPORT_PSK",
         "placeholder");
   }

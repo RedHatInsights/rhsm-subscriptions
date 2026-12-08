@@ -41,19 +41,21 @@ class KesselPropertiesTest {
   }
 
   @Test
-  void resolvedEndpointExtractsHostFromHttpUrl() {
+  void resolvedEndpointUsesGrpcPortForHttpUrl() {
     var props = withEndpoint("http://kessel-inventory-api.namespace.svc:8000");
-    assertEquals(
-        "kessel-inventory-api.namespace.svc:" + KesselProperties.GRPC_PORT,
-        props.resolvedEndpoint());
+    assertEquals("kessel-inventory-api.namespace.svc:9000", props.resolvedEndpoint());
   }
 
   @Test
-  void resolvedEndpointExtractsHostFromHttpsUrl() {
+  void resolvedEndpointUsesGrpcPortForHttpsUrl() {
     var props = withEndpoint("https://kessel-inventory-api.namespace.svc:8000");
-    assertEquals(
-        "kessel-inventory-api.namespace.svc:" + KesselProperties.GRPC_PORT,
-        props.resolvedEndpoint());
+    assertEquals("kessel-inventory-api.namespace.svc:9000", props.resolvedEndpoint());
+  }
+
+  @Test
+  void resolvedEndpointUsesGrpcPortWhenHttpsPortIsMissing() {
+    var props = withEndpoint("https://kessel-inventory-api.namespace.svc");
+    assertEquals("kessel-inventory-api.namespace.svc:9000", props.resolvedEndpoint());
   }
 
   @Test
@@ -70,18 +72,13 @@ class KesselPropertiesTest {
       }
 
       @Override
-      public boolean insecure() {
-        return true;
+      public boolean authenticated() {
+        return false;
       }
 
       @Override
       public long timeoutMs() {
         return 5000;
-      }
-
-      @Override
-      public String rbacBaseEndpoint() {
-        return "http://localhost:8080";
       }
 
       @Override
@@ -96,6 +93,21 @@ class KesselPropertiesTest {
 
       @Override
       public Optional<String> authClientSecret() {
+        return Optional.empty();
+      }
+
+      @Override
+      public Optional<String> trustStorePath() {
+        return Optional.empty();
+      }
+
+      @Override
+      public Optional<String> trustStorePassword() {
+        return Optional.empty();
+      }
+
+      @Override
+      public Optional<String> trustStoreType() {
         return Optional.empty();
       }
     };

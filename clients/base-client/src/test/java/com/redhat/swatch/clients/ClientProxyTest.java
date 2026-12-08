@@ -21,6 +21,7 @@
 package com.redhat.swatch.clients;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -67,6 +68,43 @@ class ClientProxyTest {
   }
 
   @Test
+  void authenticatedClientRequiresTokenProvider() {
+    ClientConfig config =
+        ClientConfig.builder()
+            .name("rbac-service")
+            .uri("https://rbac.example")
+            .authenticated(true)
+            .build();
+
+    assertThrows(IllegalStateException.class, () -> ClientProxy.buildHttpClient(config, null));
+  }
+
+  @Test
+  void authenticatedRestEasyClientRejectsHttpEndpoint() {
+    ClientConfig config =
+        ClientConfig.builder()
+            .name("rbac-service")
+            .uri("http://rbac.example")
+            .authenticated(true)
+            .build();
+
+    assertThrows(
+        IllegalStateException.class, () -> ClientProxy.buildHttpClient(config, () -> "test-token"));
+  }
+
+  @Test
+  void authenticatedJdkClientRejectsHttpEndpoint() {
+    ClientConfig config =
+        ClientConfig.builder()
+            .name("rbac-service")
+            .uri("http://rbac.example")
+            .authenticated(true)
+            .build();
+
+    assertThrows(IllegalStateException.class, () -> ClientProxy.buildHttpClient(config));
+  }
+
+  @Test
   void loadsStoreFromJarUrl() throws Exception {
     char[] password = "changeit".toCharArray();
     KeyStore store = KeyStore.getInstance("JKS");
@@ -89,9 +127,10 @@ class ClientProxyTest {
               .trustStoreType("JKS")
               .build();
 
-      try (Client ignored = ClientProxy.buildHttpClient(config)) {
+      try (Client ignored = ClientProxy.buildHttpClient(config, null)) {
         // The client is built to verify that the JAR resource was loaded successfully.
       }
+      assertNotNull(ClientProxy.buildHttpClient(config));
     } finally {
       Files.deleteIfExists(jar);
     }

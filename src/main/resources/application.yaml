@@ -14,6 +14,17 @@ spring:
       - kafka-queue
 
 rhsm-subscriptions:
+  kessel:
+    # Clowder reports the HTTP(S) API URI; the client resolves the Kessel gRPC port.
+    endpoint: ${KESSEL_ENDPOINT:${clowder.dependencyEndpoints.v2.kessel-inventory.api.uri:${clowder.endpoints.kessel-inventory-api.url}}}
+    authenticated: ${KESSEL_AUTH_ENABLED:true}
+    timeout-ms: ${KESSEL_TIMEOUT_MS:5000}
+    truststore: ${clowder.dependencyEndpoints.v2.kessel-inventory.api.trust-store-path:${clowder.endpoints.kessel-inventory-api.trust-store-path:}}
+    truststore-password: ${clowder.dependencyEndpoints.v2.kessel-inventory.api.trust-store-password:${clowder.endpoints.kessel-inventory-api.trust-store-password:}}
+    truststore-type: ${clowder.dependencyEndpoints.v2.kessel-inventory.api.trust-store-type:${clowder.endpoints.kessel-inventory-api.trust-store-type:}}
+    auth-oidc-issuer: ${KESSEL_AUTH_OIDC_ISSUER:}
+    auth-client-id: ${KESSEL_AUTH_CLIENT_ID:}
+    auth-client-secret: ${KESSEL_AUTH_CLIENT_SECRET:}
   jobs:
     purge-snapshot-schedule: ${PURGE_SNAPSHOT-SCHEDULE:0 0 1 * * ?}
     purge-events-schedule: ${PURGE_EVENTS_SCHEDULE:0 0 1 * * ?}

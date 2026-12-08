@@ -31,16 +31,20 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.Map;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.logging.DeferredLogFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.PropertySourcesPropertyResolver;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.test.context.ContextConfiguration;
@@ -159,6 +163,116 @@ class ClowderJsonPropertySourceTest {
     var source = new ClowderJsonPropertySource(jsonFromResource(TEST_CLOWDER_CONFIG_JSON));
     assertNull(source.getProperty("clowder.privateDependencyEndpoints.v2.missing-app.service.uri"));
     assertNull(source.getProperty("clowder.dependencyEndpoints.v2.rbac.service.trust-store-path"));
+  }
+
+  @Test
+  void v2EndpointExpressionFallsBackToV1WhenV2IsAbsent() throws Exception {
+    String json =
+        """
+        {
+          "endpoints": [
+            {
+              "app": "rbac",
+              "hostname": "rbac-service.namespace.svc",
+              "name": "service",
+              "port": 8000,
+              "tlsPort": 0
+            }
+          ]
+        }
+        """;
+    var source =
+        new ClowderJsonPropertySource(
+            new ClowderJson(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)),
+                new ObjectMapper()));
+    var propertySources = new MutablePropertySources();
+    propertySources.addFirst(source);
+    var resolver = new PropertySourcesPropertyResolver(propertySources);
+
+    assertEquals(
+        "http://rbac-service.namespace.svc:8000",
+        resolver.resolveRequiredPlaceholders(
+            "${clowder.dependencyEndpoints.v2.rbac.service.uri:"
+                + "${clowder.endpoints.rbac-service.url}}"));
+  }
+
+  @Test
+  void kesselEndpointFallbackUsesV1UrlAndTlsPort() throws Exception {
+    String json =
+        """
+        {
+          "endpoints": [
+            {
+              "app": "kessel-inventory",
+              "hostname": "kessel.namespace.svc",
+              "name": "api",
+              "port": 8000,
+              "tlsPort": 8443
+            }
+          ]
+        }
+        """;
+    var source =
+        new ClowderJsonPropertySource(
+            new ClowderJson(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)),
+                new ObjectMapper()));
+    var propertySources = new MutablePropertySources();
+    propertySources.addFirst(source);
+    var resolver = new PropertySourcesPropertyResolver(propertySources);
+
+    assertEquals(
+        "https://kessel.namespace.svc:8443",
+        resolver.resolveRequiredPlaceholders(
+            "${clowder.dependencyEndpoints.v2.kessel-inventory.api.uri:"
+                + "${clowder.endpoints.kessel-inventory-api.url}}"));
+  }
+
+  @Test
+  void sharedSpringRbacConfigFallsBackToV1Endpoint() throws IOException {
+    Map<String, Object> clowderProperties =
+        Map.of("clowder.endpoints.rbac-service.url", "http://rbac-v1.example");
+
+    assertEquals(
+        "http://rbac-v1.example",
+        resolveCommonProperty("rhsm-subscriptions.rbac-service.url", clowderProperties));
+  }
+
+  @Test
+  void sharedSpringRbacConfigPrefersV2Endpoint() throws IOException {
+    Map<String, Object> clowderProperties =
+        Map.of(
+            "clowder.endpoints.rbac-service.url",
+            "http://rbac-v1.example",
+            "clowder.dependencyEndpoints.v2.rbac.service.uri",
+            "https://rbac-v2.example");
+
+    assertEquals(
+        "https://rbac-v2.example",
+        resolveCommonProperty("rhsm-subscriptions.rbac-service.url", clowderProperties));
+  }
+
+  @Test
+  void sharedSpringRbacConfigDoesNotInventAnEndpoint() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> resolveCommonProperty("rhsm-subscriptions.rbac-service.url", Map.of()));
+  }
+
+  private String resolveCommonProperty(String propertyKey, Map<String, Object> clowderProperties)
+      throws IOException {
+    var propertySources = new MutablePropertySources();
+    propertySources.addFirst(new MapPropertySource("clowder", clowderProperties));
+    var commonConfiguration =
+        new YamlPropertySourceLoader()
+            .load(
+                "swatch-core",
+                new DefaultResourceLoader().getResource("classpath:swatch-core/application.yaml"))
+            .get(0);
+    propertySources.addLast(commonConfiguration);
+    return new PropertySourcesPropertyResolver(propertySources)
+        .resolveRequiredPlaceholders("${" + propertyKey + "}");
   }
 
   @Test

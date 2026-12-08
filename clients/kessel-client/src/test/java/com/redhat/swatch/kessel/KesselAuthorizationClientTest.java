@@ -35,21 +35,35 @@ import static org.mockito.Mockito.when;
 
 import io.grpc.ConnectivityState;
 import io.grpc.ManagedChannel;
+import io.grpc.Metadata;
+import io.grpc.Server;
+import io.grpc.ServerBuilder;
+import io.grpc.ServerCall;
+import io.grpc.ServerCallHandler;
+import io.grpc.ServerInterceptor;
+import io.grpc.ServerInterceptors;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import io.grpc.stub.StreamObserver;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.project_kessel.api.auth.OAuth2ClientCredentials;
+import org.project_kessel.api.auth.RefreshTokenResponse;
 import org.project_kessel.api.inventory.v1beta2.Allowed;
 import org.project_kessel.api.inventory.v1beta2.CheckRequest;
 import org.project_kessel.api.inventory.v1beta2.CheckResponse;
+import org.project_kessel.api.inventory.v1beta2.KesselInventoryServiceGrpc;
 import org.project_kessel.api.inventory.v1beta2.KesselInventoryServiceGrpc.KesselInventoryServiceBlockingStub;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,8 +71,9 @@ class KesselAuthorizationClientTest {
 
   private static final String ORG_ID = "org123";
   private static final String ENDPOINT = "localhost:9000";
-  private static final boolean INSECURE = true;
   private static final long TIMEOUT_MS = 5000;
+  private static final Metadata.Key<String> AUTHORIZATION_HEADER =
+      Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER);
 
   KesselAuthorizationClient client;
 
@@ -73,6 +88,93 @@ class KesselAuthorizationClientTest {
     client = newClient(orgId -> "default");
     client.setStub(stub);
     setChannel(client, channel);
+  }
+
+  @Test
+  void authenticatedClientWithoutOAuthCredentialsDeniesAccess() {
+    var clientWithoutCredentials =
+        new KesselAuthorizationClient(
+            kesselConfig(true), orgId -> "default", KesselMetricsRecorder.NOOP, null);
+
+    try {
+      clientWithoutCredentials.init();
+
+      String subjectId = "user123";
+      String permission = "subscriptions:reports:read";
+      boolean allowed = clientWithoutCredentials.checkAccess(subjectId, permission, ORG_ID);
+      assertFalse(allowed);
+    } finally {
+      clientWithoutCredentials.shutdown();
+    }
+  }
+
+  @Test
+  void unauthenticatedClientUsesPlaintextGrpc() throws Exception {
+    Server server = startPlaintextServer();
+    KesselClientConfig config =
+        KesselClientConfig.builder()
+            .name("kessel")
+            .uri("localhost:" + server.getPort())
+            .authenticated(false)
+            .timeoutMs(TIMEOUT_MS)
+            .build();
+    var client = new KesselAuthorizationClient(config, orgId -> "default");
+
+    try {
+      client.init();
+      String subjectId = "user123";
+      String permission = "subscriptions:reports:read";
+      assertTrue(client.checkAccess(subjectId, permission, ORG_ID));
+    } finally {
+      client.shutdown();
+      server.shutdownNow();
+      server.awaitTermination(5, TimeUnit.SECONDS);
+    }
+  }
+
+  @Test
+  void plaintextGrpcClientAddsOAuth2CallCredentials() throws Exception {
+    var authorization = new AtomicReference<String>();
+    ServerInterceptor captureAuthorization =
+        new ServerInterceptor() {
+          @Override
+          public <RequestT, ResponseT> ServerCall.Listener<RequestT> interceptCall(
+              ServerCall<RequestT, ResponseT> call,
+              Metadata headers,
+              ServerCallHandler<RequestT, ResponseT> next) {
+            authorization.set(headers.get(AUTHORIZATION_HEADER));
+            return next.startCall(call, headers);
+          }
+        };
+    Server server =
+        ServerBuilder.forPort(0)
+            .addService(
+                ServerInterceptors.intercept(new PlaintextKesselService(), captureAuthorization))
+            .build()
+            .start();
+    KesselClientConfig config =
+        KesselClientConfig.builder()
+            .name("kessel")
+            .uri("localhost:" + server.getPort())
+            .authenticated(true)
+            .timeoutMs(TIMEOUT_MS)
+            .build();
+    OAuth2ClientCredentials oauth2Credentials = mock(OAuth2ClientCredentials.class);
+    when(oauth2Credentials.getToken())
+        .thenReturn(new RefreshTokenResponse("test-token", LocalDateTime.now().plusHours(1)));
+    var authenticatedClient =
+        new KesselAuthorizationClient(
+            config, orgId -> "default", KesselMetricsRecorder.NOOP, oauth2Credentials);
+
+    try {
+      authenticatedClient.init();
+      assertTrue(authenticatedClient.checkAccess("user123", "subscriptions:reports:read", ORG_ID));
+      assertEquals("Bearer test-token", authorization.get());
+    } finally {
+      authenticatedClient.shutdown();
+      server.shutdownNow();
+      server.awaitTermination(5, TimeUnit.SECONDS);
+    }
   }
 
   // --- Permission mapping tests ---
@@ -369,21 +471,36 @@ class KesselAuthorizationClientTest {
   }
 
   private static KesselAuthorizationClient newClient(WorkspaceResolver workspaceResolver) {
-    return new KesselAuthorizationClient(kesselConfig(), workspaceResolver);
+    return new KesselAuthorizationClient(kesselConfig(false), workspaceResolver);
+  }
+
+  private static final class PlaintextKesselService
+      extends KesselInventoryServiceGrpc.KesselInventoryServiceImplBase {
+
+    @Override
+    public void check(CheckRequest request, StreamObserver<CheckResponse> responseObserver) {
+      responseObserver.onNext(CheckResponse.newBuilder().setAllowed(Allowed.ALLOWED_TRUE).build());
+      responseObserver.onCompleted();
+    }
+  }
+
+  private static Server startPlaintextServer() throws IOException {
+    ServerBuilder<?> builder = ServerBuilder.forPort(0);
+    builder.addService(new PlaintextKesselService());
+    return builder.build().start();
   }
 
   private static KesselAuthorizationClient newClient(
       WorkspaceResolver workspaceResolver, KesselMetricsRecorder metricsRecorder) {
-    return new KesselAuthorizationClient(kesselConfig(), workspaceResolver, metricsRecorder);
+    return new KesselAuthorizationClient(kesselConfig(false), workspaceResolver, metricsRecorder);
   }
 
-  private static KesselClientConfig kesselConfig() {
+  private static KesselClientConfig kesselConfig(boolean authenticated) {
     return KesselClientConfig.builder()
         .name("kessel")
         .uri(ENDPOINT)
-        .authenticated(false)
+        .authenticated(authenticated)
         .readTimeout(Duration.ofMillis(TIMEOUT_MS))
-        .insecure(INSECURE)
         .timeoutMs(TIMEOUT_MS)
         .build();
   }

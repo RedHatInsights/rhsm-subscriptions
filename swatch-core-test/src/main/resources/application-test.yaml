@@ -1,3 +1,6 @@
+RHSM_RBAC_URL: http://localhost:8819
+KESSEL_ENDPOINT: localhost:9000
+KESSEL_AUTH_ENABLED: false
 rhsm-subscriptions:
   datasource:
     url: jdbc:hsqldb:mem:testdb

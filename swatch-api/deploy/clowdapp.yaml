@@ -82,12 +82,8 @@ parameters:
     value: token
   - name: DB_POD
     value: swatch-database
-  - name: KESSEL_INSECURE
-    value: 'true'
-  - name: KESSEL_AUTH_ENABLED
 #    Environment provides this
   - name: KESSEL_AUTH_OIDC_ISSUER
-  - name: RBAC_BASE_ENDPOINT
 
 objects:
   - apiVersion: cloud.redhat.com/v1alpha1
@@ -145,10 +141,6 @@ objects:
                 value: ${USER_OPTS_APPEND}
               - name: DEV_MODE
                 value: ${DEV_MODE}
-              - name: KESSEL_INSECURE
-                value: ${KESSEL_INSECURE}
-              - name: KESSEL_AUTH_ENABLED
-                value: ${KESSEL_AUTH_ENABLED}
               - name: KESSEL_AUTH_OIDC_ISSUER
                 value: ${KESSEL_AUTH_OIDC_ISSUER}
               - name: KESSEL_AUTH_CLIENT_ID

@@ -57,7 +57,6 @@ class MockKesselServerTest {
                 .uri("localhost:9000")
                 .authenticated(false)
                 .readTimeout(Duration.ofSeconds(5))
-                .insecure(true)
                 .timeoutMs(5000)
                 .build(),
             workspaceIds::get,
