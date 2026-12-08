@@ -54,15 +54,18 @@ public class FactNormalizer {
   private final ApplicationClock clock;
   private final ApplicationConfiguration appConfig;
   private final HbiHostRelationshipService hbiHostRelationshipService;
+  private final ProductNormalizer productNormalizer;
 
   @Inject
   public FactNormalizer(
       ApplicationClock clock,
       ApplicationConfiguration appConfig,
-      HbiHostRelationshipService hbiHostRelationshipService) {
+      HbiHostRelationshipService hbiHostRelationshipService,
+      ProductNormalizer productNormalizer) {
     this.clock = clock;
     this.appConfig = appConfig;
     this.hbiHostRelationshipService = hbiHostRelationshipService;
+    this.productNormalizer = productNormalizer;
   }
 
   public NormalizedFacts normalize(Host host) {
@@ -86,8 +89,8 @@ public class FactNormalizer {
           inventoryId);
     }
 
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts normalizedProducts =
+        productNormalizer.normalizeProducts(
             systemProfileFacts, rhsmFacts, satelliteFacts, qpcFacts, skipRhsmFacts);
 
     String subscriptionManagerId = host.getSubscriptionManagerId();
@@ -116,8 +119,8 @@ public class FactNormalizer {
         .isHypervisor(isHypervisor)
         .isUnmappedGuest(isUnmappedGuest)
         .skipRhsmFacts(skipRhsmFacts)
-        .productTags(productNormalizer.getProductTags())
-        .productIds(productNormalizer.getProductIds())
+        .productTags(normalizedProducts.productTags())
+        .productIds(normalizedProducts.productIds())
         .lastSeen(determineLastSeenDate(host))
         .build();
   }

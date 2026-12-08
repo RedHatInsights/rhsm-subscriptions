@@ -59,6 +59,7 @@ public class HostEventHandlerService {
 
   private final ApplicationClock clock;
   private final FactNormalizer factNormalizer;
+  private final ProductNormalizer productNormalizer;
   private final MeasurementNormalizer measurementNormalizer;
   private final HbiHostRelationshipService relationshipService;
   private final ObjectMapper objectMapper;
@@ -316,7 +317,7 @@ public class HostEventHandlerService {
   private List<Measurement> createMeasurementsForMetric(
       String metricId, Integer value, Host host, boolean skipRhsmFacts) {
     Set<String> productTags =
-        ProductNormalizer.getProductTagsForMetric(
+        productNormalizer.getProductTagsForMetric(
             metricId,
             host.getSystemProfileFacts(),
             host.getRhsmFacts(),

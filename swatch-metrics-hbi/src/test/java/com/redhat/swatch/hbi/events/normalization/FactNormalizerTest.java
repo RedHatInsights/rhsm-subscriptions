@@ -35,6 +35,10 @@ import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostFacts;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostSystemProfile;
 import com.redhat.swatch.hbi.events.normalization.facts.RhsmFacts;
 import com.redhat.swatch.hbi.events.normalization.facts.SatelliteFacts;
+import com.redhat.swatch.hbi.events.normalization.product.QpcProductRule;
+import com.redhat.swatch.hbi.events.normalization.product.RhsmProductsProductRule;
+import com.redhat.swatch.hbi.events.normalization.product.SatelliteRoleProductRule;
+import com.redhat.swatch.hbi.events.normalization.product.SystemProfileProductIdsProductRule;
 import com.redhat.swatch.hbi.events.repository.HbiHostRelationship;
 import com.redhat.swatch.hbi.events.services.HbiHostRelationshipService;
 import java.time.Duration;
@@ -70,7 +74,16 @@ class FactNormalizerTest {
     ApplicationConfiguration config = new ApplicationConfiguration();
     config.setHostLastSyncThreshold(Duration.ofHours(24));
     clock = config.applicationClock();
-    normalizer = new FactNormalizer(clock, config, hbiHostRelationshipService);
+    normalizer =
+        new FactNormalizer(
+            clock,
+            config,
+            hbiHostRelationshipService,
+            new ProductNormalizer(
+                new SystemProfileProductIdsProductRule(),
+                new SatelliteRoleProductRule(),
+                new RhsmProductsProductRule(),
+                new QpcProductRule()));
   }
 
   // Basic facts are facts that require no logic when deciding the value.
