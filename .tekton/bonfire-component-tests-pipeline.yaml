@@ -494,7 +494,7 @@ spec:
           - name: name
             value: git-clone
           - name: bundle
-            value: quay.io/konflux-ci/tekton-catalog/task-git-clone:0.2.6@sha256:e975480fbcbdc8fa414ca79adefad06a20e7f626ff030b84c2654ba68ab4fcf4
+            value: quay.io/konflux-ci/tekton-catalog/task-git-clone:0.2.6@sha256:56435c615ec932ce7a9e0adef192fba8e7b44d3470807aff7679997cb9e6bcdc
           - name: kind
             value: task
         resolver: bundles
