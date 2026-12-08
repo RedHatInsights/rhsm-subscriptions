@@ -59,6 +59,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -340,6 +341,33 @@ class FactNormalizerTest {
             .map(tag -> new NormalizedHost.NormalizedMeasurement("Sockets", 2, tag))
             .toList(),
         normalizedHost.measurements());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void testRhsmMeasurementUnitsApplyOnlyWhenFactsAreFresh(boolean stale) {
+    HbiHost hbiHost = hbiHost();
+    HbiHostSystemProfile.InstalledProduct product = new HbiHostSystemProfile.InstalledProduct();
+    product.setId("290");
+    hbiHost.getSystemProfile().setInstalledProducts(List.of(product));
+    hbiHost.getSystemProfile().setSockets(2);
+    hbiHost.getSystemProfile().setCoresPerSocket(4);
+
+    HbiHostFacts rhsmFacts = rhsmHbiFacts();
+    OffsetDateTime syncTimestamp = stale ? clock.now().minusMonths(1) : clock.now();
+    rhsmFacts.getFacts().put(RhsmFacts.SYNC_TIMESTAMP_FACT, syncTimestamp.toString());
+    rhsmFacts.getFacts().put(RhsmFacts.SYSTEM_PURPOSE_UNITS_FACT, "Sockets");
+    hbiHost.setFacts(List.of(rhsmFacts));
+
+    String tag = "OpenShift Container Platform";
+    NormalizedHost normalized = normalizer.normalize(new Host(hbiHost));
+    assertEquals(
+        stale
+            ? List.of(
+                new NormalizedHost.NormalizedMeasurement("Cores", 8, tag),
+                new NormalizedHost.NormalizedMeasurement("Sockets", 2, tag))
+            : List.of(new NormalizedHost.NormalizedMeasurement("Sockets", 2, tag)),
+        normalized.measurements());
   }
 
   static Stream<Arguments> usageParams() {

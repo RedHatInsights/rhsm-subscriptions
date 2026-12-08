@@ -65,7 +65,7 @@ public class MeasurementNormalizer {
         getMeasurements(
             facts,
             host.getSystemProfileFacts(),
-            host.getRhsmFacts(),
+            skipRhsmFacts ? Optional.empty() : host.getRhsmFacts(),
             productTags,
             facts.isHypervisor(),
             facts.isUnmappedGuest());
