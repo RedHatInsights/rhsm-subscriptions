@@ -23,12 +23,16 @@ package com.redhat.swatch.hbi.events.normalization;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.redhat.swatch.common.model.HardwareMeasurementType;
 import com.redhat.swatch.hbi.events.configuration.ApplicationConfiguration;
+import com.redhat.swatch.hbi.events.normalization.NormalizedHost.NormalizedMeasurement;
 import com.redhat.swatch.hbi.events.normalization.facts.RhsmFacts;
 import com.redhat.swatch.hbi.events.normalization.facts.SystemProfileFacts;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -46,12 +50,32 @@ class MeasurementNormalizerTest {
 
   private ApplicationConfiguration appConfig;
   private MeasurementNormalizer measurementNormalizer;
+  private ProductNormalizer productNormalizer;
 
   @BeforeEach
   void setup() {
     appConfig = new ApplicationConfiguration();
     appConfig.setUseCpuSystemFactsForAllProducts(false);
-    measurementNormalizer = new MeasurementNormalizer(appConfig);
+    productNormalizer = mock(ProductNormalizer.class);
+    measurementNormalizer = new MeasurementNormalizer(appConfig, productNormalizer);
+  }
+
+  @Test
+  void emitsZeroForEligibleTagsAndOmitsMetricsWithoutTags() {
+    Host host = mock(Host.class);
+    SystemProfileFacts profile = marketPlaceProfile(2, 2);
+    when(host.getSystemProfileFacts()).thenReturn(profile);
+    when(productNormalizer.getProductTagsForMetric(
+            "Cores", profile, Optional.empty(), Optional.empty(), Optional.empty(), true))
+        .thenReturn(Set.of("RHEL"));
+    when(productNormalizer.getProductTagsForMetric(
+            "Sockets", profile, Optional.empty(), Optional.empty(), Optional.empty(), true))
+        .thenReturn(Set.of());
+
+    assertEquals(
+        List.of(new NormalizedMeasurement("Cores", 0, "RHEL")),
+        measurementNormalizer.normalize(
+            host, hostFacts(UUID.randomUUID().toString(), true), Set.of("RHEL"), true));
   }
 
   static Stream<Arguments> physicalCoresProfiles() {

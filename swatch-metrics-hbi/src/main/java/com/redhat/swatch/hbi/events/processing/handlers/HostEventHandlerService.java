@@ -30,11 +30,9 @@ import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostCreateUpdateEvent;
 import com.redhat.swatch.hbi.events.exception.UnrecoverableMessageProcessingException;
 import com.redhat.swatch.hbi.events.normalization.FactNormalizer;
 import com.redhat.swatch.hbi.events.normalization.Host;
-import com.redhat.swatch.hbi.events.normalization.MeasurementNormalizer;
 import com.redhat.swatch.hbi.events.normalization.NormalizedEventType;
 import com.redhat.swatch.hbi.events.normalization.NormalizedFacts;
-import com.redhat.swatch.hbi.events.normalization.NormalizedMeasurements;
-import com.redhat.swatch.hbi.events.normalization.ProductNormalizer;
+import com.redhat.swatch.hbi.events.normalization.NormalizedHost;
 import com.redhat.swatch.hbi.events.repository.HbiHostRelationship;
 import com.redhat.swatch.hbi.events.services.HbiHostRelationshipService;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -43,7 +41,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -59,8 +56,6 @@ public class HostEventHandlerService {
 
   private final ApplicationClock clock;
   private final FactNormalizer factNormalizer;
-  private final ProductNormalizer productNormalizer;
-  private final MeasurementNormalizer measurementNormalizer;
   private final HbiHostRelationshipService relationshipService;
   private final ObjectMapper objectMapper;
 
@@ -79,8 +74,9 @@ public class HostEventHandlerService {
     try {
       Host host =
           new Host(objectMapper.readValue(hostRelationship.getLatestHbiEventData(), HbiHost.class));
-      NormalizedFacts facts = factNormalizer.normalize(host);
-      Event event = buildEvent(eventType, facts, host, refreshTimestamp);
+      NormalizedHost normalized = factNormalizer.normalize(host);
+      NormalizedFacts facts = normalized.facts();
+      Event event = buildEvent(eventType, normalized, refreshTimestamp);
       relationshipService.processHost(
           facts.getOrgId(),
           facts.getInventoryId(),
@@ -97,11 +93,12 @@ public class HostEventHandlerService {
 
   public List<Event> updateHostRelationshipAndAllDependants(
       Host targetHost, HbiHostCreateUpdateEvent originalHbiEvent, OffsetDateTime eventTimestamp) {
-    NormalizedFacts facts = factNormalizer.normalize(targetHost);
+    NormalizedHost normalized = factNormalizer.normalize(targetHost);
+    NormalizedFacts facts = normalized.facts();
 
     List<Event> toSend = new ArrayList<>();
     // Need to update the host relationship always.
-    toSend.add(updateHostRelationship(facts, targetHost, originalHbiEvent, eventTimestamp));
+    toSend.add(updateHostRelationship(normalized, originalHbiEvent, eventTimestamp));
 
     // Update the dependant relationships based on what type of host it is.
     if (facts.isHypervisor()) {
@@ -122,17 +119,16 @@ public class HostEventHandlerService {
   /**
    * Updates the target host's current relationship, or creates a new one if it does not exist.
    *
-   * @param facts the normalized facts of the target host.
-   * @param targetHost the target HBI host data from the HBI event.
+   * @param normalized the normalized target host.
    * @param hbiHostEvent the host event that triggered the update.
    * @param eventTimestamp the originating event timestamp.
    * @return a new swatch event representing the changes to the host.
    */
   private Event updateHostRelationship(
-      NormalizedFacts facts,
-      Host targetHost,
+      NormalizedHost normalized,
       HbiHostCreateUpdateEvent hbiHostEvent,
       OffsetDateTime eventTimestamp) {
+    NormalizedFacts facts = normalized.facts();
     try {
       // TODO Can the Host event be omitted?
       relationshipService.processHost(
@@ -147,7 +143,7 @@ public class HostEventHandlerService {
           "Unable to serialize host data from HBI host.", e);
     }
 
-    return buildEvent(NormalizedEventType.from(hbiHostEvent), facts, targetHost, eventTimestamp);
+    return buildEvent(NormalizedEventType.from(hbiHostEvent), normalized, eventTimestamp);
   }
 
   public Event createDeleteHostEvent(
@@ -163,8 +159,8 @@ public class HostEventHandlerService {
           "Unable to serialize host data from HBI host.", e);
     }
 
-    NormalizedFacts facts = factNormalizer.normalize(host);
-    return buildEvent(NormalizedEventType.INSTANCE_DELETED, facts, host, deleteTimestamp);
+    NormalizedHost normalized = factNormalizer.normalize(host);
+    return buildEvent(NormalizedEventType.INSTANCE_DELETED, normalized, deleteTimestamp);
   }
 
   public Optional<HbiHostRelationship> removeHostRelationship(String orgId, UUID inventoryUuid) {
@@ -222,19 +218,16 @@ public class HostEventHandlerService {
   }
 
   protected Event buildEvent(
-      NormalizedEventType eventType,
-      NormalizedFacts facts,
-      Host hbiHost,
-      OffsetDateTime eventTimestamp) {
-
-    NormalizedMeasurements measurements =
-        measurementNormalizer.getMeasurements(
-            facts,
-            hbiHost.getSystemProfileFacts(),
-            hbiHost.getRhsmFacts(),
-            facts.getProductTags(),
-            facts.isHypervisor(),
-            facts.isUnmappedGuest());
+      NormalizedEventType eventType, NormalizedHost normalized, OffsetDateTime eventTimestamp) {
+    NormalizedFacts facts = normalized.facts();
+    List<Measurement> measurements =
+        normalized.measurements().stream()
+            .map(measurement ->
+                new Measurement()
+                    .withMetricId(measurement.metricId())
+                    .withValue(Double.valueOf(measurement.value()))
+                    .withProductTag(measurement.productTag()))
+            .toList();
 
     return buildMinimalEvent(
             eventType,
@@ -253,7 +246,7 @@ public class HostEventHandlerService {
         .withCloudProvider(facts.getCloudProvider())
         .withHardwareType(facts.getHardwareType())
         .withProductIds(facts.getProductIds().stream().toList())
-        .withMeasurements(convertMeasurements(measurements, hbiHost, facts))
+        .withMeasurements(measurements)
         .withIsVirtual(facts.isVirtual())
         .withIsUnmappedGuest(facts.isUnmappedGuest())
         .withIsHypervisor(facts.isHypervisor())
@@ -279,58 +272,5 @@ public class HostEventHandlerService {
             Optional.ofNullable(Objects.nonNull(inventoryId) ? inventoryId.toString() : null))
         .withInstanceId(instanceId)
         .withInsightsId(Optional.ofNullable(insightsId));
-  }
-
-  private List<Measurement> convertMeasurements(
-      NormalizedMeasurements measurements, Host host, NormalizedFacts facts) {
-    List<Measurement> applicableMeasurements = new ArrayList<>();
-
-    // Use the same skipRhsmFacts decision from fact normalization
-    // (which checks stale timestamp) instead of recalculating based on isEmpty()
-    boolean skipRhsmFacts = facts.isSkipRhsmFacts();
-
-    measurements
-        .getCores()
-        .ifPresent(value ->
-            applicableMeasurements.addAll(
-                createMeasurementsForMetric("Cores", value, host, skipRhsmFacts)));
-
-    measurements
-        .getSockets()
-        .ifPresent(value ->
-            applicableMeasurements.addAll(
-                createMeasurementsForMetric("Sockets", value, host, skipRhsmFacts)));
-
-    return applicableMeasurements;
-  }
-
-  /**
-   * Creates measurement entries for a specific metric by determining which products support it.
-   * Applies all ProductNormalizer rules (role, engIds, QPC, etc.) for the given metric.
-   *
-   * @param metricId The metric identifier (e.g., "Cores", "Sockets")
-   * @param value The measurement value
-   * @param host The HBI host containing all facts
-   * @param skipRhsmFacts Whether to skip RHSM facts during product determination
-   * @return List of measurements, one per product that supports this metric
-   */
-  private List<Measurement> createMeasurementsForMetric(
-      String metricId, Integer value, Host host, boolean skipRhsmFacts) {
-    Set<String> productTags =
-        productNormalizer.getProductTagsForMetric(
-            metricId,
-            host.getSystemProfileFacts(),
-            host.getRhsmFacts(),
-            host.getSatelliteFacts(),
-            host.getQpcFacts(),
-            skipRhsmFacts);
-
-    return productTags.stream()
-        .map(productTag ->
-            new Measurement()
-                .withMetricId(metricId)
-                .withValue(Double.valueOf(value))
-                .withProductTag(productTag))
-        .toList();
   }
 }

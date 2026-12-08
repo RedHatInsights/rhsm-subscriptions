@@ -55,20 +55,24 @@ public class FactNormalizer {
   private final ApplicationConfiguration appConfig;
   private final HbiHostRelationshipService hbiHostRelationshipService;
   private final ProductNormalizer productNormalizer;
+  private final MeasurementNormalizer measurementNormalizer;
 
   @Inject
   public FactNormalizer(
       ApplicationClock clock,
       ApplicationConfiguration appConfig,
       HbiHostRelationshipService hbiHostRelationshipService,
-      ProductNormalizer productNormalizer) {
+      ProductNormalizer productNormalizer,
+      MeasurementNormalizer measurementNormalizer) {
     this.clock = clock;
     this.appConfig = appConfig;
     this.hbiHostRelationshipService = hbiHostRelationshipService;
     this.productNormalizer = productNormalizer;
+    this.measurementNormalizer = measurementNormalizer;
   }
 
-  public NormalizedFacts normalize(Host host) {
+  /** Returns normalized host metadata and its product-tagged measurements. */
+  public NormalizedHost normalize(Host host) {
     Optional<RhsmFacts> rhsmFacts = host.getRhsmFacts();
     Optional<SatelliteFacts> satelliteFacts = host.getSatelliteFacts();
     Optional<QpcFacts> qpcFacts = host.getQpcFacts();
@@ -99,30 +103,37 @@ public class FactNormalizer {
         isVirtual
             && StringUtils.isNotEmpty(hypervisorUuid)
             && hbiHostRelationshipService.findHypervisor(orgId, hypervisorUuid).isEmpty();
-    return NormalizedFacts.builder()
-        .orgId(orgId)
-        .inventoryId(inventoryId)
-        .instanceId(determineInstanceId(host))
-        .insightsId(host.getInsightsId())
-        .subscriptionManagerId(subscriptionManagerId)
-        .displayName(host.getDisplayName())
-        .is3rdPartyMigrated(systemProfileFacts.getIs3rdPartyMigrated())
-        .usage(
-            determineUsage(orgId, subscriptionManagerId, satelliteFacts, rhsmFacts, skipRhsmFacts))
-        .sla(determineSla(orgId, subscriptionManagerId, satelliteFacts, rhsmFacts, skipRhsmFacts))
-        .cloudProviderType(cloudProviderType)
-        .cloudProvider(toEventCloudProvider(cloudProviderType))
-        .syncTimestamp(syncTimestamp)
-        .isVirtual(isVirtual)
-        .hardwareType(determineHardwareType(systemProfileFacts, isVirtual))
-        .hypervisorUuid(hypervisorUuid)
-        .isHypervisor(isHypervisor)
-        .isUnmappedGuest(isUnmappedGuest)
-        .skipRhsmFacts(skipRhsmFacts)
-        .productTags(normalizedProducts.productTags())
-        .productIds(normalizedProducts.productIds())
-        .lastSeen(determineLastSeenDate(host))
-        .build();
+    NormalizedFacts facts =
+        NormalizedFacts.builder()
+            .orgId(orgId)
+            .inventoryId(inventoryId)
+            .instanceId(determineInstanceId(host))
+            .insightsId(host.getInsightsId())
+            .subscriptionManagerId(subscriptionManagerId)
+            .displayName(host.getDisplayName())
+            .is3rdPartyMigrated(systemProfileFacts.getIs3rdPartyMigrated())
+            .usage(
+                determineUsage(
+                    orgId, subscriptionManagerId, satelliteFacts, rhsmFacts, skipRhsmFacts))
+            .sla(
+                determineSla(
+                    orgId, subscriptionManagerId, satelliteFacts, rhsmFacts, skipRhsmFacts))
+            .cloudProviderType(cloudProviderType)
+            .cloudProvider(toEventCloudProvider(cloudProviderType))
+            .syncTimestamp(syncTimestamp)
+            .isVirtual(isVirtual)
+            .hardwareType(determineHardwareType(systemProfileFacts, isVirtual))
+            .hypervisorUuid(hypervisorUuid)
+            .isHypervisor(isHypervisor)
+            .isUnmappedGuest(isUnmappedGuest)
+            .productIds(normalizedProducts.productIds())
+            .lastSeen(determineLastSeenDate(host))
+            .build();
+
+    return new NormalizedHost(
+        facts,
+        measurementNormalizer.normalize(
+            host, facts, normalizedProducts.productTags(), skipRhsmFacts));
   }
 
   private Event.CloudProvider toEventCloudProvider(HardwareMeasurementType measurementType) {

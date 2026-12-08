@@ -111,8 +111,9 @@ public class ProductNormalizer {
   }
 
   /**
-   * Returns the product tags that support a specific metric using the same source rules as {@link
-   * #normalizeProducts(SystemProfileFacts, Optional, Optional, Optional, boolean)}.
+   * Applies the source rules and included-product pruning for the requested metric. Uses the same
+   * source rules as {@link #normalizeProducts(SystemProfileFacts, Optional, Optional, Optional,
+   * boolean)}.
    */
   public Set<String> getProductTagsForMetric(
       String metricId,

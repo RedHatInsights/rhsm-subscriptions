@@ -22,11 +22,14 @@ package com.redhat.swatch.hbi.events.normalization;
 
 import com.redhat.swatch.common.model.HardwareMeasurementType;
 import com.redhat.swatch.hbi.events.configuration.ApplicationConfiguration;
+import com.redhat.swatch.hbi.events.normalization.NormalizedHost.NormalizedMeasurement;
 import com.redhat.swatch.hbi.events.normalization.facts.RhsmFacts;
 import com.redhat.swatch.hbi.events.normalization.facts.SystemProfileFacts;
 import io.quarkus.runtime.util.StringUtil;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
@@ -39,12 +42,63 @@ public class MeasurementNormalizer {
   private static final double THREADS_PER_CORE_DEFAULT = 2.0;
 
   private final ApplicationConfiguration appConfig;
+  private final ProductNormalizer productNormalizer;
 
-  public MeasurementNormalizer(ApplicationConfiguration appConfig) {
+  public MeasurementNormalizer(
+      ApplicationConfiguration appConfig, ProductNormalizer productNormalizer) {
     this.appConfig = appConfig;
+    this.productNormalizer = productNormalizer;
   }
 
-  public NormalizedMeasurements getMeasurements(
+  /**
+   * Emits one entry per eligible product tag for each present metric value, including zero.
+   *
+   * @param host source system profile, RHSM, Satellite, and QPC facts
+   * @param facts derived host metadata used to calculate values
+   * @param productTags host-wide product tags used to calculate values
+   * @param skipRhsmFacts whether to ignore stale RHSM facts for units and product eligibility
+   * @return immutable measurements with cores before sockets
+   */
+  public List<NormalizedMeasurement> normalize(
+      Host host, NormalizedFacts facts, Set<String> productTags, boolean skipRhsmFacts) {
+    NormalizedMeasurements values =
+        getMeasurements(
+            facts,
+            host.getSystemProfileFacts(),
+            host.getRhsmFacts(),
+            productTags,
+            facts.isHypervisor(),
+            facts.isUnmappedGuest());
+    // Apply metric-specific product rules after system-purpose units select the values to emit.
+    List<NormalizedMeasurement> measurements = new ArrayList<>();
+    values
+        .getCores()
+        .ifPresent(value -> addMeasurements(measurements, "Cores", value, host, skipRhsmFacts));
+    values
+        .getSockets()
+        .ifPresent(value -> addMeasurements(measurements, "Sockets", value, host, skipRhsmFacts));
+    return List.copyOf(measurements);
+  }
+
+  private void addMeasurements(
+      List<NormalizedMeasurement> measurements,
+      String metricId,
+      int value,
+      Host host,
+      boolean skipRhsmFacts) {
+    for (String tag :
+        productNormalizer.getProductTagsForMetric(
+            metricId,
+            host.getSystemProfileFacts(),
+            host.getRhsmFacts(),
+            host.getSatelliteFacts(),
+            host.getQpcFacts(),
+            skipRhsmFacts)) {
+      measurements.add(new NormalizedMeasurement(metricId, value, tag));
+    }
+  }
+
+  NormalizedMeasurements getMeasurements(
       NormalizedFacts facts,
       SystemProfileFacts systemProfileFacts,
       Optional<RhsmFacts> rhsmFacts,
