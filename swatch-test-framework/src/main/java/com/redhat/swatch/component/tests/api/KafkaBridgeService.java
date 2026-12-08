@@ -31,7 +31,9 @@ import com.redhat.swatch.component.tests.utils.PooledRestAssured;
 import io.restassured.config.EncoderConfig;
 import io.restassured.config.ObjectMapperConfig;
 import io.restassured.response.Response;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +57,13 @@ public class KafkaBridgeService extends RestService {
 
   // In-memory cache of all messages received by topic
   private final Map<String, CopyOnWriteArrayList<Object>> messageCache = new ConcurrentHashMap<>();
+
+  private String consumerFormat = "json";
+
+  public KafkaBridgeService withFormat(String format) {
+    this.consumerFormat = format;
+    return this;
+  }
 
   public KafkaBridgeService subscribeToTopic(String topic) {
     if (consumers.containsKey(topic)) {
@@ -251,7 +260,7 @@ public class KafkaBridgeService extends RestService {
                 "name",
                 consumerInstance,
                 "format",
-                "json",
+                consumerFormat,
                 // Prevents race condition by ensuring consumer sees messages produced before
                 // consumer reconciliation
                 "auto.offset.reset",
@@ -307,10 +316,14 @@ public class KafkaBridgeService extends RestService {
 
               try {
                 // Poll for messages to keep consumer alive AND cache messages
+                String acceptType =
+                    "binary".equals(consumerFormat)
+                        ? "application/vnd.kafka.binary.v2+json"
+                        : CONTENT_TYPE;
                 Response response =
                     given()
                         .config(PooledRestAssured.keepAliveConfig())
-                        .accept(CONTENT_TYPE)
+                        .accept(acceptType)
                         .queryParam("timeout", 1000) // Slightly longer timeout to get messages
                         .when()
                         .get(
@@ -393,12 +406,42 @@ public class KafkaBridgeService extends RestService {
       // Parse as list of generic objects
       TypeFactory typeFactory = JsonUtils.getObjectMapper().getTypeFactory();
       JavaType listType = typeFactory.constructCollectionType(List.class, Map.class);
-      return JsonUtils.getObjectMapper().readValue(responseBody, listType);
+      List<Map<Object, Object>> rawMessages =
+          JsonUtils.getObjectMapper().readValue(responseBody, listType);
+
+      if ("binary".equals(consumerFormat)) {
+        return rawMessages.stream().map(this::decodeBinaryMessage).toList();
+      }
+
+      return rawMessages;
 
     } catch (Exception e) {
       Log.debug(this, "Failed to parse raw messages: %s", e.getMessage());
       return List.of();
     }
+  }
+
+  private Map<Object, Object> decodeBinaryMessage(Map<Object, Object> message) {
+    Map<Object, Object> decoded = new HashMap<>(message);
+    if (message.get("value") instanceof String base64Value) {
+      try {
+        byte[] jsonBytes = Base64.getDecoder().decode(base64Value);
+        String jsonString = new String(jsonBytes, StandardCharsets.UTF_8);
+        Object jsonValue = JsonUtils.getObjectMapper().readValue(jsonString, Object.class);
+        decoded.put("value", jsonValue);
+      } catch (Exception e) {
+        Log.debug(this, "Failed to decode binary value: %s", e.getMessage());
+      }
+    }
+    if (message.get("key") instanceof String base64Key) {
+      try {
+        byte[] keyBytes = Base64.getDecoder().decode(base64Key);
+        decoded.put("key", new String(keyBytes, StandardCharsets.UTF_8));
+      } catch (Exception e) {
+        Log.debug(this, "Failed to decode binary key: %s", e.getMessage());
+      }
+    }
+    return decoded;
   }
 
   private Map<String, Object> buildMessage(Object key, Object value) {

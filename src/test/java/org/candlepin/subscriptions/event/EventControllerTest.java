@@ -25,7 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -45,6 +47,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.candlepin.subscriptions.configuration.FeatureFlags;
 import org.candlepin.subscriptions.db.EventRecordRepository;
 import org.candlepin.subscriptions.db.model.EventRecord;
 import org.candlepin.subscriptions.db.model.config.OptInType;
@@ -77,6 +80,8 @@ class EventControllerTest {
   @Autowired ObjectMapper mapper;
   @MockitoBean private EventRecordRepository eventRecordRepository;
   @MockitoBean private OptInController optInController;
+  @MockitoBean private FeatureFlags featureFlags;
+  @MockitoBean private UsageEventProducer usageEventProducer;
   @MockitoSpyBean private EventNormalizer eventNormalizer;
   @Captor private ArgumentCaptor<Collection<EventRecord>> eventsSaved;
   @Autowired private MeterRegistry meterRegistry;
@@ -91,6 +96,8 @@ class EventControllerTest {
 
   @BeforeEach
   void setup() {
+    when(featureFlags.isEnabled(eq(FeatureFlags.ENABLE_EVENT_DRIVEN_TALLY), anyBoolean()))
+        .thenReturn(false);
     eventRecord1 =
         """
         {
