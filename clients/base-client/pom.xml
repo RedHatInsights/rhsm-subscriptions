@@ -14,6 +14,24 @@
   <artifactId>base-client</artifactId>
   <name>SWATCH - Clients - Base Client</name>
 
+  <dependencyManagement>
+    <dependencies>
+      <!-- Import (not declare) the Jackson 2 BOM so this module's own build
+           resolves the Jackson family on ${jackson.version}, overriding the
+           unpatched jackson-databind/core that kessel-sdk pulls in
+           transitively. Dependency management does not propagate to
+           consumers; services use the framework-managed 2.21.8, which is
+           already patched. -->
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>${jackson.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
     <!-- Compile-only: Spring Boot / Quarkus services supply the runtime implementations. -->
     <dependency>
