@@ -183,6 +183,7 @@ class AwsBillableUsageAggregateConsumerTest {
             "status", BillableUsage.Status.SUCCEEDED.toString(), "error_code", "");
 
     meteringClient = mock(MarketplaceMeteringClient.class);
+    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(featureFlags.useLicense()).thenReturn(false);
   }
 
@@ -285,7 +286,6 @@ class AwsBillableUsageAggregateConsumerTest {
     BillableUsageAggregate aggregate = createAggregateWithLicense(licenseId);
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), eq(licenseId)))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenReturn(BATCH_METER_USAGE_SUCCESS_RESPONSE);
 
@@ -302,7 +302,6 @@ class AwsBillableUsageAggregateConsumerTest {
         createAggregateWithLicense("arn:aws:license-manager:us-east-1:123:license:legacy");
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), isNull()))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenReturn(BATCH_METER_USAGE_SUCCESS_RESPONSE);
 
@@ -318,7 +317,6 @@ class AwsBillableUsageAggregateConsumerTest {
     BillableUsageAggregate aggregate = createAggregateWithLicense(licenseId);
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), eq(licenseId)))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenReturn(BATCH_METER_USAGE_SUCCESS_RESPONSE);
 
@@ -353,9 +351,9 @@ class AwsBillableUsageAggregateConsumerTest {
   void shouldSendUsageForApplicableSnapshot() throws ApiException {
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), isNull()))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     consumer.process(ROSA_INSTANCE_HOURS_RECORD);
     verify(meteringClient).batchMeterUsage(any(BatchMeterUsageRequest.class));
+    verify(meteringClient).close();
   }
 
   @ParameterizedTest
@@ -368,7 +366,6 @@ class AwsBillableUsageAggregateConsumerTest {
     aggregate.setRemittanceUuids(uuids);
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), isNull()))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenAnswer(invocation -> {
           var request = invocation.getArgument(0, BatchMeterUsageRequest.class);
@@ -421,7 +418,6 @@ class AwsBillableUsageAggregateConsumerTest {
     aggregate.setRemittanceUuids(uuids);
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), isNull()))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenReturn(
             BatchMeterUsageResponse.builder()
@@ -449,12 +445,12 @@ class AwsBillableUsageAggregateConsumerTest {
   void whenThrottlingExceptionThenSetRateLimitErrorCode() throws ApiException {
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), isNull()))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     ThrottlingException throttlingException =
         ThrottlingException.builder().message("Rate limit exceeded").build();
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenThrow(throttlingException);
     consumer.process(ROSA_INSTANCE_HOURS_RECORD);
+    verify(meteringClient).close();
     verify(billableUsageStatusProducer)
         .emitStatus(
             argThat(usage ->
@@ -503,7 +499,6 @@ class AwsBillableUsageAggregateConsumerTest {
     var priorAccepted = acceptedCounter.count();
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), isNull()))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenReturn(BATCH_METER_USAGE_SUCCESS_RESPONSE);
     consumer.process(ROSA_INSTANCE_HOURS_RECORD);
@@ -520,7 +515,6 @@ class AwsBillableUsageAggregateConsumerTest {
     double current = rejectedCounter.count();
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), isNull()))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenReturn(
             BatchMeterUsageResponse.builder()
@@ -541,7 +535,6 @@ class AwsBillableUsageAggregateConsumerTest {
     double current = rejectedCounter.count();
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), isNull()))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenThrow(MarketplaceMeteringException.class);
     consumer.process(ROSA_INSTANCE_HOURS_RECORD);
@@ -672,7 +665,6 @@ class AwsBillableUsageAggregateConsumerTest {
     reset(contractsApi, billableUsageStatusProducer);
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), isNull()))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenReturn(BatchMeterUsageResponse.builder().build());
     consumer.process(ROSA_INSTANCE_HOURS_RECORD);
@@ -710,7 +702,6 @@ class AwsBillableUsageAggregateConsumerTest {
     double currentRejected = rejectedCounter.count();
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), isNull()))
         .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenReturn(
             BatchMeterUsageResponse.builder()
@@ -761,7 +752,6 @@ class AwsBillableUsageAggregateConsumerTest {
       AwsUsageContext context, BillableUsageAggregate aggregate) throws ApiException {
     when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), any()))
         .thenReturn(context);
-    when(clientFactory.buildMarketplaceMeteringClient(any())).thenReturn(meteringClient);
     when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
         .thenReturn(BATCH_METER_USAGE_SUCCESS_RESPONSE);
 
