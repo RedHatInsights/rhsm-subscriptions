@@ -26,6 +26,8 @@ import com.redhat.swatch.component.tests.api.SwatchService;
 import com.redhat.swatch.configuration.registry.MetricId;
 import domain.Product;
 import io.restassured.common.mapper.TypeRef;
+import io.restassured.response.Response;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -41,6 +43,8 @@ public class BillableUsageSwatchService extends SwatchService {
   private static final String FLUSH_ENDPOINT = ENDPOINT_PREFIX + "/rpc/topics/flush";
   private static final String DELETE_REMITTANCES_ENDPOINT =
       ENDPOINT_PREFIX + "/rpc/remittance/{orgId}";
+  private static final String RESET_REMITTANCES_ENDPOINT =
+      ENDPOINT_PREFIX + "/rpc/remittance/reset_billable_usage_remittance";
 
   public List<TallyRemittance> getRemittancesByTally(UUID tallyId) {
     Objects.requireNonNull(tallyId, "tallyId must not be null");
@@ -78,5 +82,25 @@ public class BillableUsageSwatchService extends SwatchService {
   public void deleteRemittancesAssociatedWithOrg(String orgId) {
     Objects.requireNonNull(orgId, "orgId must not be null");
     given().delete(DELETE_REMITTANCES_ENDPOINT, orgId).then().statusCode(HttpStatus.SC_OK);
+  }
+
+  public Response resetBillableUsageRemittance(
+      String productId,
+      OffsetDateTime start,
+      OffsetDateTime end,
+      String orgId,
+      String billingAccountId) {
+    var request =
+        given()
+            .queryParam("product_id", productId)
+            .queryParam("start", start.toString())
+            .queryParam("end", end.toString());
+    if (orgId != null) {
+      request.queryParam("org_ids", orgId);
+    }
+    if (billingAccountId != null) {
+      request.queryParam("billing_account_ids", billingAccountId);
+    }
+    return request.post(RESET_REMITTANCES_ENDPOINT).then().extract().response();
   }
 }
