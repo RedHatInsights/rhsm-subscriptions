@@ -886,3 +886,48 @@ These scenarios verify that contract coverage applies independently to managed a
   - Flag name is present and enabled is true
 - **Expected Result**:
   - Operators can confirm the read-only feature flag via the info API
+
+---
+
+## Internal Admin API
+
+**billable-usage-remittance-reset-TC001 - Reset remittance by billing account ID**
+
+- **Description:** Verify the Admin API resets pending remittance values for the
+  selected billing account.
+- **Setup:**
+  - Create a pending RHEL PAYG add-on remittance for a billing account.
+- **Action:**
+  - Reset remittances by `billing_account_ids` for a date range containing the
+    remittance.
+- **Verification:**
+  - The remittance value for the billing account is 0.
+- **Expected Result:**
+  - Matching remittances are reset.
+
+**billable-usage-remittance-reset-TC002 - Reset remittance by org ID**
+
+- **Description:** Verify the Admin API resets pending remittance values for
+  the selected organization.
+- **Setup:**
+  - Create a pending RHEL PAYG add-on remittance for an organization.
+- **Action:**
+  - Reset remittances by `org_ids` for a date range containing the remittance.
+- **Verification:**
+  - The remittance value for the organization is 0.
+- **Expected Result:**
+  - Matching remittances are reset.
+
+**billable-usage-remittance-reset-TC003 - Reject reset with both selectors**
+
+- **Description:** Verify the Admin API rejects a reset request that specifies
+  both organization and billing account IDs.
+- **Setup:**
+  - Create a pending RHEL PAYG add-on remittance for an organization and
+    billing account.
+- **Action:**
+  - Request a reset with both `org_ids` and `billing_account_ids`.
+- **Verification:**
+  - The API returns HTTP 400 and the remittance value is unchanged.
+- **Expected Result:**
+  - Invalid selector combinations do not modify remittances.
