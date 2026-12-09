@@ -24,7 +24,7 @@ import java.util.Optional;
 import lombok.Setter;
 
 @Setter
-public class NormalizedMeasurements {
+public class NormalizedMetricValues {
   private Integer cores;
   private Integer sockets;
 

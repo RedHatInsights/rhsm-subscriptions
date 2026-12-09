@@ -61,8 +61,8 @@ public class MeasurementNormalizer {
    */
   public List<NormalizedMeasurement> normalize(
       Host host, NormalizedFacts facts, Set<String> productTags, boolean skipRhsmFacts) {
-    NormalizedMeasurements values =
-        getMeasurements(
+    NormalizedMetricValues values =
+        calculateMetricValues(
             facts,
             host.getSystemProfileFacts(),
             skipRhsmFacts ? Optional.empty() : host.getRhsmFacts(),
@@ -98,20 +98,20 @@ public class MeasurementNormalizer {
     }
   }
 
-  NormalizedMeasurements getMeasurements(
+  NormalizedMetricValues calculateMetricValues(
       NormalizedFacts facts,
       SystemProfileFacts systemProfileFacts,
       Optional<RhsmFacts> rhsmFacts,
       Set<String> productTags,
       boolean isHypervisor,
       boolean isUnmappedGuest) {
-    NormalizedMeasurements measurements = new NormalizedMeasurements();
-    measurements.setCores(normalizeCores(systemProfileFacts, productTags));
-    measurements.setSockets(
+    NormalizedMetricValues values = new NormalizedMetricValues();
+    values.setCores(normalizeCores(systemProfileFacts, productTags));
+    values.setSockets(
         normalizeSockets(facts, systemProfileFacts, productTags, isHypervisor, isUnmappedGuest));
 
-    normalizeUnits(facts, systemProfileFacts, rhsmFacts, measurements);
-    return measurements;
+    normalizeUnits(facts, systemProfileFacts, rhsmFacts, values);
+    return values;
   }
 
   private Integer normalizeCores(SystemProfileFacts systemProfileFacts, Set<String> productTags) {
@@ -246,22 +246,22 @@ public class MeasurementNormalizer {
       NormalizedFacts normalizedFacts,
       SystemProfileFacts systemProfileFacts,
       Optional<RhsmFacts> rhsmFacts,
-      NormalizedMeasurements measurements) {
+      NormalizedMetricValues values) {
     String systemPurposeUnits = rhsmFacts.map(RhsmFacts::getSystemPurposeUnits).orElse(null);
     if (systemPurposeUnits == null) {
       return;
     }
     switch (systemPurposeUnits) {
       case "Sockets":
-        measurements.setCores(null);
-        if (measurements.getSockets().isEmpty()) {
-          measurements.setSockets(systemProfileFacts.getSockets());
+        values.setCores(null);
+        if (values.getSockets().isEmpty()) {
+          values.setSockets(systemProfileFacts.getSockets());
         }
         break;
       case "Cores/vCPU":
-        measurements.setSockets(null);
-        if (measurements.getCores().isEmpty()) {
-          measurements.setCores(systemProfileFacts.getCoresPerSocket());
+        values.setSockets(null);
+        if (values.getCores().isEmpty()) {
+          values.setCores(systemProfileFacts.getCoresPerSocket());
         }
         break;
       default:
