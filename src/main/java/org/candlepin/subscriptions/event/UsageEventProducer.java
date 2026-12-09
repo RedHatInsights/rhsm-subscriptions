@@ -20,6 +20,7 @@
  */
 package org.candlepin.subscriptions.event;
 
+import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.candlepin.subscriptions.db.model.EventRecord;
@@ -51,26 +52,37 @@ public class UsageEventProducer {
 
   public void produceUsageEvents(List<EventRecord> eventRecords) {
     log.debug("Producing UsageEvents for {} EventRecords", eventRecords.size());
-    int sentCount = 0;
+    List<EventRecord> successfullySent = new ArrayList<>();
 
     for (EventRecord eventRecord : eventRecords) {
       UsageEvent usageEvent = mapper.mapToUsageEvent(eventRecord);
 
-      // Mapper returned a null usage event.
       if (usageEvent == null) {
         log.debug(
             "Skipping - mapper returned null for EventRecord eventId={}", eventRecord.getEventId());
+        successfullySent.add(eventRecord);
         continue;
       }
 
-      log.debug(
-          "Sending UsageEvent for org_id={}, eventRecordId={}",
-          usageEvent.getOrgId(),
-          usageEvent.getEventRecordId());
-      usageEventKafkaTemplate.send(usageTopic, usageEvent.getOrgId(), usageEvent);
-      sentCount++;
+      try {
+        log.debug(
+            "Sending UsageEvent for org_id={}, eventRecordId={}",
+            usageEvent.getOrgId(),
+            usageEvent.getEventRecordId());
+        usageEventKafkaTemplate.send(usageTopic, usageEvent.getOrgId(), usageEvent);
+        successfullySent.add(eventRecord);
+      } catch (Exception e) {
+        throw new UsageEventProductionException(
+            "Failed after sending "
+                + successfullySent.size()
+                + " of "
+                + eventRecords.size()
+                + " UsageEvents",
+            e,
+            successfullySent);
+      }
     }
 
-    log.info("Produced {} UsageEvent messages to topic={}", sentCount, usageTopic);
+    log.info("Produced {} UsageEvent messages to topic={}", successfullySent.size(), usageTopic);
   }
 }

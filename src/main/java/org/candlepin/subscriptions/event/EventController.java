@@ -33,6 +33,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
@@ -201,6 +202,7 @@ public class EventController {
       List<Event> originalEvents = result.indexedEvents.stream().map(Pair::getKey).toList();
       List<EventRecord> flattenEventRecords = new ArrayList<>();
       List<EventRecord> originalEventRecords = new ArrayList<>();
+      Map<UUID, List<EventRecord>> originalToFlattened = new LinkedHashMap<>();
 
       for (Event event : originalEvents) {
         List<Event> flattenedEvents = eventNormalizer.flattenEventUsage(event);
@@ -208,9 +210,13 @@ public class EventController {
         originalEventRecords.add(new EventRecord(event));
 
         // convert to EventRecords
+        List<EventRecord> flatRecords = new ArrayList<>();
         for (Event flatEvent : flattenedEvents) {
-          flattenEventRecords.add(new EventRecord(flatEvent));
+          EventRecord flatRecord = new EventRecord(flatEvent);
+          flatRecords.add(flatRecord);
+          flattenEventRecords.add(flatRecord);
         }
+        originalToFlattened.put(event.getEventId(), flatRecords);
       }
 
       // Save to DB and produce UsageEvents with atomicity handling
@@ -226,29 +232,43 @@ public class EventController {
       // Produce UsageEvents from original Events
       try {
         usageEventProducer.produceUsageEvents(originalEventRecords);
-      } catch (Exception e) {
+      } catch (UsageEventProductionException e) {
+        Set<UUID> successfulIds =
+            e.getSuccessfullySent().stream()
+                .map(EventRecord::getEventId)
+                .collect(Collectors.toSet());
+
+        List<EventRecord> recordsToDelete =
+            originalToFlattened.entrySet().stream()
+                .filter(entry -> !successfulIds.contains(entry.getKey()))
+                .flatMap(entry -> entry.getValue().stream())
+                .toList();
+
         log.error(
-            "CRITICAL: Failed to produce UsageEvents after DB commit. Events persisted but no UsageEvents sent. "
-                + "Attempting compensating transaction to rollback DB changes. Error: {}",
+            "CRITICAL: Failed to produce UsageEvents after DB commit. {} of {} events sent Successfully. "
+                + "Attempting compensating transaction to delete {} failed event record(s). Error: {}",
+            successfulIds.size(),
+            originalEventRecords.size(),
+            recordsToDelete.size(),
             e.getMessage(),
             e);
 
-        // Attempt compensating transaction: delete the saved records
         try {
           transactionHandler.runInNewTransaction(() -> {
-            repo.deleteAll(savedRecords);
+            repo.deleteAll(recordsToDelete);
             log.info(
-                "Compensating transaction successful: deleted {} events from DB",
-                savedRecords.size());
+                "Compensating transaction successful: deleted {} flattened records for {} failed events",
+                recordsToDelete.size(),
+                originalEventRecords.size() - successfulIds.size());
             return null;
           });
         } catch (Exception compensatingException) {
           log.error(
-              "CRITICAL: Compensating transaction FAILED. Database is now inconsistent - {} events "
-                  + "persisted without corresponding UsageEvents. Manual intervention required. "
-                  + "EventIds: {}. Compensating error: {}",
-              savedRecords.size(),
-              savedRecords.stream()
+              "CRITICAL: Compensating transaction FAILED. Database is now inconsistent - "
+                  + "{} flattened records persisted without corresponding UsageEvents. "
+                  + "Manual intervention required. EventIds: {}. Compensating error: {}",
+              recordsToDelete.size(),
+              recordsToDelete.stream()
                   .map(er -> er.getEventId() != null ? er.getEventId().toString() : "null")
                   .collect(Collectors.joining(", ")),
               compensatingException.getMessage(),
