@@ -70,7 +70,7 @@ public class SwatchRbacApi implements RbacApi, ClientInfo {
   private static AccessApi buildApi(ClientConfig config) {
     ApiClient client = new ApiClient();
     client.setBasePath(config.getUri());
-    client.setHttpClient(ClientProxy.buildHttpClient(config));
+    client.setHttpClient(ClientProxy.buildHttpClient(config, null));
     return new AccessApi(client);
   }
 }
