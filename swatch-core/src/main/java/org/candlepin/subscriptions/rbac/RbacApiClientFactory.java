@@ -20,7 +20,8 @@
  */
 package org.candlepin.subscriptions.rbac;
 
-import com.redhat.swatch.clients.ClientConfig;
+import com.redhat.swatch.clients.TokenProvider;
+import com.redhat.swatch.clients.rbac.RbacClientConfig;
 import com.redhat.swatch.clients.rbac.SwatchRbacApi;
 import java.util.Objects;
 import org.springframework.beans.factory.FactoryBean;
@@ -28,15 +29,17 @@ import org.springframework.beans.factory.FactoryBean;
 /** FactoryBean that exposes the configured RBAC client. */
 public class RbacApiClientFactory implements FactoryBean<SwatchRbacApi> {
 
-  private final ClientConfig config;
+  private final RbacClientConfig config;
+  private final TokenProvider tokenProvider;
 
-  public RbacApiClientFactory(ClientConfig config) {
+  public RbacApiClientFactory(RbacClientConfig config, TokenProvider tokenProvider) {
     this.config = Objects.requireNonNull(config, "config");
+    this.tokenProvider = tokenProvider;
   }
 
   @Override
   public SwatchRbacApi getObject() {
-    return new SwatchRbacApi(config);
+    return new SwatchRbacApi(config, tokenProvider);
   }
 
   @Override

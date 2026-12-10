@@ -21,28 +21,31 @@
 package com.redhat.swatch.clients.rbac;
 
 import com.redhat.swatch.clients.ClientConfig;
-import com.redhat.swatch.clients.ClientInfo;
 import com.redhat.swatch.clients.ClientProxy;
+import com.redhat.swatch.clients.TokenProvider;
 import com.redhat.swatch.clients.rbac.api.client.ApiClient;
 import com.redhat.swatch.clients.rbac.api.client.ApiException;
 import com.redhat.swatch.clients.rbac.api.model.Access;
 import com.redhat.swatch.clients.rbac.api.model.AccessPagination;
 import com.redhat.swatch.clients.rbac.api.resources.AccessApi;
+import java.net.URI;
 import java.util.List;
 import java.util.Objects;
 
-public class SwatchRbacApi implements RbacApi, ClientInfo {
+public class SwatchRbacApi implements RbacApi {
 
-  private final ClientConfig config;
+  private final RbacClientConfig config;
+  private final TokenProvider tokenProvider;
   private final ClientProxy<AccessApi> proxy;
 
-  public SwatchRbacApi(ClientConfig config) {
+  public SwatchRbacApi(RbacClientConfig config, TokenProvider tokenProvider) {
     this.config = Objects.requireNonNull(config, "config");
-    this.proxy = new ClientProxy<>(config, SwatchRbacApi::buildApi);
+    this.tokenProvider = tokenProvider;
+    this.proxy = new ClientProxy<>(config, this::buildApi);
   }
 
   @Override
-  public ClientConfig getConfig() {
+  public RbacClientConfig getConfig() {
     return config;
   }
 
@@ -67,10 +70,10 @@ public class SwatchRbacApi implements RbacApi, ClientInfo {
     }
   }
 
-  private static AccessApi buildApi(ClientConfig config) {
+  private AccessApi buildApi(ClientConfig config) {
     ApiClient client = new ApiClient();
-    client.setBasePath(config.getUri());
-    client.setHttpClient(ClientProxy.buildHttpClient(config));
+    client.setBasePath(URI.create(config.getUri()).resolve(client.getBasePath()).toString());
+    client.setHttpClient(ClientProxy.buildHttpClient(config, tokenProvider));
     return new AccessApi(client);
   }
 }

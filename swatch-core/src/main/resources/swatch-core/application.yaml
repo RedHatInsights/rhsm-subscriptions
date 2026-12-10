@@ -38,6 +38,7 @@ DEVTEST_EVENT_EDITING_ENABLED: false
 ENABLE_ACCOUNT_RESET: false
 PATH_PREFIX: api
 APP_NAME: rhsm-subscriptions
+RHSM_RBAC_URL: ${clowder.dependencyEndpoints.v2.rbac.service.uri:${clowder.endpoints.rbac-service.url}}
 
 DATABASE_HOST: ${clowder.database.hostname:localhost}
 DATABASE_PORT: ${clowder.database.port:5432}
@@ -148,6 +149,15 @@ spring:
       max-poll-records: 1
 
 rhsm-subscriptions:
+  rbac-service:
+    application-name: ${RHSM_RBAC_APPLICATION_NAME:subscriptions}
+    url: ${RHSM_RBAC_URL}
+    authenticated: ${RBAC_AUTHENTICATED:${clowder.dependencyEndpoints.v2.rbac.service.authenticated:false}}
+    truststore: ${clowder.dependencyEndpoints.v2.rbac.service.trust-store-path:${clowder.endpoints.rbac-service.trust-store-path:}}
+    truststore-password: ${clowder.dependencyEndpoints.v2.rbac.service.trust-store-password:${clowder.endpoints.rbac-service.trust-store-password:}}
+    truststore-type: ${clowder.dependencyEndpoints.v2.rbac.service.trust-store-type:${clowder.endpoints.rbac-service.trust-store-type:}}
+    max-connections: ${RHSM_RBAC_MAX_CONNECTIONS:100}
+    connection-ttl: ${RHSM_RBAC_CONNECTION_TTL:5m}
   security:
     dev-mode: ${DEV_MODE}
     manual-event-editing-enabled: ${DEVTEST_EVENT_EDITING_ENABLED}

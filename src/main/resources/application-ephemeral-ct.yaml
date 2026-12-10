@@ -1,4 +1,5 @@
 DEV_MODE: false
+KESSEL_AUTH_ENABLED: false
 UNLEASH_FETCH_TOGGLES_INTERVAL: 1S
 RHSM_RBAC_URL: http://wiremock-service:8000
 RHSM_CONTRACTS_URL: http://wiremock-service:8000

@@ -20,6 +20,8 @@
  */
 package com.redhat.swatch.common.security;
 
+import com.redhat.swatch.clients.TokenProvider;
+import com.redhat.swatch.clients.rbac.SwatchRbacApi;
 import com.redhat.swatch.kessel.KesselClientConfig;
 import com.redhat.swatch.kessel.KesselMetricsRecorder;
 import com.redhat.swatch.kessel.KesselWorkspaceResolver;
@@ -33,7 +35,6 @@ import jakarta.inject.Singleton;
 import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.project_kessel.api.auth.ClientConfigAuth;
-import org.project_kessel.api.auth.OAuth2AuthRequest;
 import org.project_kessel.api.auth.OAuth2ClientCredentials;
 import org.project_kessel.api.auth.OIDCDiscovery;
 
@@ -46,19 +47,16 @@ public class KesselConfiguration {
 
   @Produces
   @Singleton
-  SwatchKesselApi kesselApi() {
+  SwatchKesselApi kesselApi(SwatchRbacApi rbacApi, TokenProvider tokenProvider) {
     String endpoint = properties.resolvedEndpoint();
-    boolean insecure = properties.insecure();
     long timeoutMs = properties.timeoutMs();
 
     OAuth2ClientCredentials oauth2Credentials = initializeOAuth2Credentials();
-    OAuth2AuthRequest rbacAuth =
-        oauth2Credentials == null ? null : new OAuth2AuthRequest(oauth2Credentials);
     KesselMetricsRecorder metricsRecorder = new KesselMicrometerRecorder(meterRegistry);
     SwatchKesselApi client =
         new SwatchKesselApi(
-            clientConfig(endpoint, insecure, timeoutMs, oauth2Credentials),
-            new KesselWorkspaceResolver(properties.rbacBaseEndpoint(), rbacAuth),
+            clientConfig(endpoint, timeoutMs, properties),
+            new KesselWorkspaceResolver(rbacApi.getConfig(), tokenProvider),
             metricsRecorder,
             oauth2Credentials);
     client.init();
@@ -80,9 +78,7 @@ public class KesselConfiguration {
     var clientId = properties.authClientId().filter(s -> !s.isBlank());
     var clientSecret = properties.authClientSecret().filter(s -> !s.isBlank());
     if (issuerUrl.isEmpty() || clientId.isEmpty() || clientSecret.isEmpty()) {
-      log.info(
-          "OAuth2 credentials not configured; Kessel gRPC will use TLS only, RBAC workspace"
-              + " fetches will be unauthenticated");
+      log.info("OAuth2 credentials not configured; Kessel gRPC authentication is unavailable");
       return null;
     }
     try {
@@ -90,26 +86,28 @@ public class KesselConfiguration {
       var credentials =
           new OAuth2ClientCredentials(
               new ClientConfigAuth(clientId.get(), clientSecret.get(), discovery.tokenEndpoint()));
-      log.info("OAuth2 credentials initialized for Kessel gRPC and RBAC workspace lookups");
+      log.info("OAuth2 credentials initialized for Kessel gRPC");
       return credentials;
     } catch (Exception e) {
       log.warn(
-          "Failed to initialize OAuth2 credentials; Kessel gRPC will use TLS only, workspace"
-              + " lookups will be unauthenticated",
-          e);
+          "Failed to initialize OAuth2 credentials; Kessel gRPC authentication is unavailable", e);
       return null;
     }
   }
 
   private KesselClientConfig clientConfig(
-      String endpoint, boolean insecure, long timeoutMs, OAuth2ClientCredentials credentials) {
+      String endpoint, long timeoutMs, KesselProperties properties) {
+    char[] trustStorePassword =
+        properties.trustStorePassword().map(String::toCharArray).orElse(null);
     return KesselClientConfig.builder()
         .name("kessel")
         .uri(endpoint)
-        .authenticated(!insecure && credentials != null)
+        .authenticated(properties.authenticated())
         .readTimeout(Duration.ofMillis(timeoutMs))
-        .insecure(insecure)
         .timeoutMs(timeoutMs)
+        .trustStorePath(properties.trustStorePath().orElse(null))
+        .trustStorePassword(trustStorePassword)
+        .trustStoreType(properties.trustStoreType().orElse(null))
         .build();
   }
 }

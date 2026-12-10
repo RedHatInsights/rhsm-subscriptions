@@ -20,7 +20,6 @@
  */
 package com.redhat.swatch.clients.export;
 
-import com.redhat.swatch.clients.BearerAuthFilter;
 import com.redhat.swatch.clients.ClientConfig;
 import com.redhat.swatch.clients.ClientInfo;
 import com.redhat.swatch.clients.ClientProxy;
@@ -30,7 +29,6 @@ import com.redhat.swatch.clients.export.api.client.ApiException;
 import com.redhat.swatch.clients.export.api.client.auth.ApiKeyAuth;
 import com.redhat.swatch.clients.export.api.model.DownloadExportErrorRequest;
 import com.redhat.swatch.clients.export.api.resources.ExportApi;
-import jakarta.ws.rs.client.Client;
 import java.io.File;
 import java.util.Objects;
 import java.util.UUID;
@@ -87,12 +85,9 @@ public class SwatchExportApi extends ExportApi implements ClientInfo {
   private ExportApi buildExportApi(ClientConfig config) {
     ApiClient client = new ApiClient();
     client.setBasePath(config.getUri());
-    Client httpClient = ClientProxy.buildHttpClient(config);
-    client.setHttpClient(httpClient);
+    client.setHttpClient(ClientProxy.buildHttpClient(config, tokenProvider));
 
-    if (config.isAuthenticated()) {
-      httpClient.register(new BearerAuthFilter(tokenProvider));
-    } else {
+    if (!config.isAuthenticated()) {
       String psk = config.getPsk();
       if (psk == null || psk.isBlank()) {
         throw new IllegalStateException(

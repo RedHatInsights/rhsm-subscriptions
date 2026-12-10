@@ -20,7 +20,6 @@
  */
 package com.redhat.swatch.kessel;
 
-import com.nimbusds.jose.util.Pair;
 import io.grpc.ConnectivityState;
 import io.grpc.ManagedChannel;
 import io.grpc.Status;
@@ -31,6 +30,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.project_kessel.api.auth.OAuth2ClientCredentials;
+import org.project_kessel.api.grpc.OAuth2CallCredentials;
 import org.project_kessel.api.inventory.v1beta2.Allowed;
 import org.project_kessel.api.inventory.v1beta2.CheckRequest;
 import org.project_kessel.api.inventory.v1beta2.CheckResponse;
@@ -95,7 +95,7 @@ public class KesselAuthorizationClient {
    * @param config Kessel client configuration
    * @param workspaceResolver Resolves organization IDs to Kessel workspace IDs
    * @param metricsRecorder Metrics recorder (null defaults to NOOP)
-   * @param oauth2Credentials OAuth2 credentials for gRPC authentication (null uses TLS only)
+   * @param oauth2Credentials OAuth2 credentials for authenticated Kessel requests
    */
   public KesselAuthorizationClient(
       KesselClientConfig config,
@@ -110,7 +110,7 @@ public class KesselAuthorizationClient {
   }
 
   /**
-   * Constructor without OAuth2 credentials (uses TLS only).
+   * Constructor without OAuth2 credentials. Use only when Kessel gRPC authentication is disabled.
    *
    * @param config Kessel client configuration
    * @param workspaceResolver Resolves organization IDs to Kessel workspace IDs
@@ -123,16 +123,15 @@ public class KesselAuthorizationClient {
     this(config, workspaceResolver, metricsRecorder, null);
   }
 
-  /**
-   * Constructor with minimal configuration (NOOP metrics, TLS only).
-   *
-   * @param config Kessel client configuration
-   * @param workspaceResolver Resolves organization IDs to Kessel workspace IDs
-   */
+  /** Constructor with NOOP metrics. */
   public KesselAuthorizationClient(KesselClientConfig config, WorkspaceResolver workspaceResolver) {
     this(config, workspaceResolver, KesselMetricsRecorder.NOOP);
   }
 
+  /**
+   * Initializes a plaintext gRPC channel, attaching OAuth2 credentials when authentication is
+   * enabled.
+   */
   public void init() {
     try {
       initializeChannel("startup", null);
@@ -148,25 +147,23 @@ public class KesselAuthorizationClient {
     }
     ManagedChannel oldChannel = this.channel;
 
-    ClientBuilder clientBuilder = new ClientBuilder(config.getUri());
-    Pair<KesselInventoryServiceBlockingStub, ManagedChannel> clientAndChannel;
-
-    if (config.isInsecure()) {
-      log.warn(
-          "Initializing insecure client for Kessel: OAuth2 authentication and TLS verification"
-              + " will be disabled");
-      clientAndChannel = clientBuilder.insecure().build();
-    } else if (oauth2Credentials != null) {
-      log.info("Initializing Kessel client with OAuth2 authentication and TLS");
-      clientAndChannel = clientBuilder.oauth2ClientAuthenticated(oauth2Credentials).build();
-    } else {
-      log.warn(
-          "OAuth2 credentials not configured; initializing Kessel client with TLS only (no"
-              + " authentication)");
-      clientAndChannel = clientBuilder.build();
+    if (config.isAuthenticated() && oauth2Credentials == null) {
+      throw new IllegalStateException(
+          "Kessel is configured for OAuth2 but client credentials are unavailable");
     }
 
+    // Kessel's in-cluster gRPC endpoint uses plaintext HTTP/2. The SDK's insecure() builder clears
+    // call credentials, so attach OAuth2 to the stub after building the channel.
+    var clientAndChannel = new ClientBuilder(config.getUri()).insecure().build();
     this.stub = clientAndChannel.getLeft();
+    if (config.isAuthenticated()) {
+      log.info("Initializing Kessel client with OAuth2 authentication over plaintext gRPC");
+      this.stub =
+          this.stub.withCallCredentials(
+              OAuth2CallCredentials.oauth2CallCredentials(oauth2Credentials));
+    } else {
+      log.info("Initializing unauthenticated Kessel client over plaintext gRPC");
+    }
     this.channel = clientAndChannel.getRight();
 
     recordChannelInitMetric(reason);

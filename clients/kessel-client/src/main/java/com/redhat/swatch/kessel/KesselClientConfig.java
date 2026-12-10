@@ -28,6 +28,5 @@ import lombok.experimental.SuperBuilder;
 @SuperBuilder
 public class KesselClientConfig extends ClientConfig {
 
-  private final boolean insecure;
   private final long timeoutMs;
 }

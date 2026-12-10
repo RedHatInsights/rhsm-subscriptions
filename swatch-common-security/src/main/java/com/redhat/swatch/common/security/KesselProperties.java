@@ -30,17 +30,13 @@ public interface KesselProperties {
 
   int GRPC_PORT = 9000;
 
-  @WithDefault("localhost:9000")
   String endpoint();
 
-  @WithDefault("true")
-  boolean insecure();
+  @WithDefault("false")
+  boolean authenticated();
 
   @WithDefault("5000")
   long timeoutMs();
-
-  @WithDefault("http://localhost:8080")
-  String rbacBaseEndpoint();
 
   Optional<String> authOidcIssuer();
 
@@ -48,15 +44,27 @@ public interface KesselProperties {
 
   Optional<String> authClientSecret();
 
+  Optional<String> trustStorePath();
+
+  Optional<String> trustStorePassword();
+
+  Optional<String> trustStoreType();
+
   default String resolvedEndpoint() {
     var ep = endpoint();
     if (!ep.contains("://")) {
       return ep;
     }
-    var host = URI.create(ep).getHost();
+    var uri = URI.create(ep);
+    var host = uri.getHost();
     if (host == null) {
       throw new IllegalArgumentException("Cannot resolve hostname from Kessel endpoint: " + ep);
     }
+    String scheme = uri.getScheme();
+    if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+      throw new IllegalArgumentException("Unsupported Kessel endpoint scheme: " + scheme);
+    }
+    // Clowder advertises the HTTP(S) API endpoint; Kessel authorization uses gRPC on this port.
     return host + ":" + GRPC_PORT;
   }
 }

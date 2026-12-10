@@ -43,8 +43,8 @@ class DependenciesInfoContributorTest {
   @ConfigProperty(name = "EXPORT_SERVICE_ENDPOINT")
   String exportServiceEndpoint;
 
-  @ConfigProperty(name = "RBAC_API_ENDPOINT")
-  String rbacApiEndpoint;
+  @ConfigProperty(name = "RBAC_ENDPOINT")
+  String rbacEndpoint;
 
   @Test
   void wiresExportServiceAsClientInfoAndContributesDependenciesInfo() {
@@ -77,7 +77,7 @@ class DependenciesInfoContributorTest {
     assertTrue(section.containsKey("rbac-service"));
     @SuppressWarnings("unchecked")
     Map<String, Object> rbacInfo = (Map<String, Object>) section.get("rbac-service");
-    assertEquals(rbacApiEndpoint, rbacInfo.get("uri"));
+    assertEquals(rbacEndpoint, rbacInfo.get("uri"));
   }
 
   @Test

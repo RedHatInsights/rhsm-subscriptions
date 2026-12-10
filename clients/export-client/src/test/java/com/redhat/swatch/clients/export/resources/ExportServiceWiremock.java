@@ -30,14 +30,24 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.common.ConsoleNotifier;
 import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder;
 import com.github.tomakehurst.wiremock.matching.UrlPathPattern;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 
 public class ExportServiceWiremock {
+  private static final String STORE_PASSWORD = "password";
+
   private WireMockServer wireMockServer;
 
   public void start() {
     wireMockServer =
-        new WireMockServer(wireMockConfig().dynamicPort().notifier(new ConsoleNotifier(true)));
+        new WireMockServer(
+            wireMockConfig()
+                .dynamicPort()
+                .dynamicHttpsPort()
+                .keystorePath(tlsResource("server.jks"))
+                .keystorePassword(STORE_PASSWORD)
+                .notifier(new ConsoleNotifier(true)));
     wireMockServer.resetAll();
     wireMockServer.start();
     System.out.printf("Running mock export services on port %d%n", wireMockServer.port());
@@ -53,6 +63,18 @@ public class ExportServiceWiremock {
 
   public String baseUrl() {
     return wireMockServer.baseUrl();
+  }
+
+  public String httpsBaseUrl() {
+    return "https://localhost:" + wireMockServer.httpsPort();
+  }
+
+  public String trustStorePath() {
+    return tlsResource("test-ca.jks");
+  }
+
+  public char[] trustStorePassword() {
+    return STORE_PASSWORD.toCharArray();
   }
 
   public void stubDownloadExportError(UUID id, String application, UUID resource) {
@@ -94,5 +116,19 @@ public class ExportServiceWiremock {
   private UrlPathPattern downloadExportErrorUpload(UUID id, String application, UUID resource) {
     return urlPathEqualTo(
         "/internal/export/v1/" + id + "/" + application + "/" + resource + "/upload");
+  }
+
+  private static String tlsResource(String fileName) {
+    Path current = Path.of(System.getProperty("user.dir")).toAbsolutePath();
+    while (current != null) {
+      Path resources =
+          current.resolve("clients-core").resolve("src").resolve("test").resolve("resources");
+      Path resource = resources.resolve(fileName);
+      if (Files.isRegularFile(resource)) {
+        return resource.toString();
+      }
+      current = current.getParent();
+    }
+    throw new IllegalStateException("Could not find shared TLS test resources");
   }
 }

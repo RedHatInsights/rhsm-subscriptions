@@ -20,21 +20,30 @@
  */
 package com.redhat.swatch.kessel;
 
+import static com.redhat.swatch.clients.utils.ClientUtils.requireHttpsEndpoint;
+
+import com.redhat.swatch.clients.ClientProxy;
+import com.redhat.swatch.clients.TokenProvider;
+import com.redhat.swatch.clients.rbac.RbacClientConfig;
+import java.net.http.HttpClient;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
-import org.project_kessel.api.auth.OAuth2AuthRequest;
+import org.project_kessel.api.auth.AuthRequest;
 import org.project_kessel.api.rbac.v2.FetchWorkspace;
 
 @Slf4j
 public class KesselWorkspaceResolver implements WorkspaceResolver {
 
-  private final String rbacBaseEndpoint;
-  private final OAuth2AuthRequest rbacAuth;
+  private final RbacClientConfig rbacConfig;
+  private final TokenProvider tokenProvider;
+  private final ClientProxy<HttpClient> workspaceHttpClientProxy;
   private final ConcurrentHashMap<String, String> workspaceCache = new ConcurrentHashMap<>();
 
-  public KesselWorkspaceResolver(String rbacBaseEndpoint, OAuth2AuthRequest rbacAuth) {
-    this.rbacBaseEndpoint = rbacBaseEndpoint;
-    this.rbacAuth = rbacAuth;
+  public KesselWorkspaceResolver(RbacClientConfig rbacClientConfig, TokenProvider tokenProvider) {
+    this.rbacConfig = Objects.requireNonNull(rbacClientConfig, "rbacClientConfig");
+    this.tokenProvider = tokenProvider;
+    this.workspaceHttpClientProxy = new ClientProxy<>(rbacConfig, ClientProxy::buildHttpClient);
   }
 
   @Override
@@ -44,9 +53,21 @@ public class KesselWorkspaceResolver implements WorkspaceResolver {
 
   private String fetchDefaultWorkspaceId(String orgId) {
     try {
-      var workspace = FetchWorkspace.fetchDefaultWorkspace(rbacBaseEndpoint, orgId, rbacAuth);
-      log.info("Fetched default workspace for orgId={}: id={}", orgId, workspace.getId());
-      return workspace.getId();
+      AuthRequest authRequest = null;
+      if (rbacConfig.isAuthenticated()) {
+        requireHttpsEndpoint("RBAC workspace lookup", rbacConfig.getUri());
+        if (tokenProvider == null) {
+          throw new IllegalStateException(
+              "RBAC client is authenticated but no token provider is " + "configured");
+        }
+        authRequest = new TokenProviderAuthRequest(tokenProvider);
+      }
+      var workspaceId =
+          FetchWorkspace.fetchDefaultWorkspace(
+                  rbacConfig.getUri(), orgId, authRequest, workspaceHttpClientProxy.client())
+              .getId();
+      log.info("Fetched default workspace for orgId={}: id={}", orgId, workspaceId);
+      return workspaceId;
     } catch (Exception e) {
       throw new RuntimeException("Failed to fetch default workspace for orgId=" + orgId, e);
     }
