@@ -25,6 +25,7 @@ import static com.redhat.swatch.component.tests.utils.Topics.USAGE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static utils.TallyTestProducts.RHEL_FOR_X86_ELS_PAYG;
+import static utils.TallyTestProducts.RHEL_FOR_X86;
 
 import com.redhat.swatch.component.tests.api.ComponentTest;
 import com.redhat.swatch.component.tests.api.DefaultMessageValidator;
@@ -33,10 +34,12 @@ import com.redhat.swatch.component.tests.api.KafkaBridgeService;
 import com.redhat.swatch.component.tests.api.TestPlanName;
 import com.redhat.swatch.component.tests.utils.UsageEventBuilder;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.candlepin.subscriptions.json.Event;
+import org.candlepin.subscriptions.json.Measurement;
 import org.candlepin.subscriptions.json.UsageEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -319,5 +322,58 @@ class UsageEventConsumerComponentTest extends BaseTallyComponentTest {
     // Verify the invalid event was rejected
     logsVerifier.assertContains("Event.instanceId must not be null");
     logsVerifier.assertContains("SUBSCRIPTIONS3005", "invalid service instance event");
+  }
+
+  @Test
+  @TestPlanName("usage-consumer-TC008")
+  void shouldProcessEventsWithProductInFacts() throws Exception {
+    String orgId = "test-org-252";
+    String instanceId = "instance-003";
+    OffsetDateTime timestamp = OffsetDateTime.now();
+
+    unleash.enableEventDrivenTally();
+
+    // Creating the event
+    Event event = new Event();
+    event.setEventSource("HBI_EVENT");
+    event.setEventType("INSTANCE_CREATED");
+    event.setOrgId(orgId);
+    event.setInstanceId(instanceId);
+    event.setEventId(UUID.randomUUID());
+    event.setServiceType("HBI_HOST");
+    event.setTimestamp(timestamp);
+    event.setRecordDate(timestamp);
+    event.setExpiration(Optional.of(timestamp.plusHours(1)));
+
+    event.setProductIds(List.of());
+    event.setConversion(false);
+
+    event.setIsHypervisor(false);
+    event.setIsVirtual(false);
+    event.setIsUnmappedGuest(false);
+
+    var measurement = new Measurement();
+    measurement.setValue(2.0);
+    measurement.setMetricId("Sockets");
+    measurement.setProductTag("RHEL for x86");
+    event.setMeasurements(List.of(measurement));
+
+    kafkaBridgeWithUsage.produceKafkaMessage(SWATCH_SERVICE_INSTANCE_INGRESS, event);
+
+    logsVerifier.assertContains("Event-driven tally: Saved 1");
+    logsVerifier.assertContains("Produced 1 UsageEvent messages");
+
+    UsageEvent usageEvent =
+            kafkaBridgeWithUsage.waitForKafkaMessage(
+                    USAGE,
+                    new DefaultMessageValidator<>(
+                            msg ->
+                                    orgId.equals(msg.getOrgId())
+                                            && msg.getMeasurements().stream()
+                                            .anyMatch(m -> "Sockets".equals(m.getMetricId())),
+                            UsageEvent.class));
+
+    assertNotNull(usageEvent);
+    assertEquals("RHEL for x86", usageEvent.getMeasurements().getFirst().getProductTag());
   }
 }

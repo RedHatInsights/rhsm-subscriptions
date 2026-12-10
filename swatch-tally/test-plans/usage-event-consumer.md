@@ -161,6 +161,43 @@ Test Method: `UsageEventConsumerComponentTest::shouldProcessAllValidEventsInBatc
     - All 3 UsageEvents are produced to Kafka
     - Each event is processed as a separate Kafka message
 
+**usage-consumer-TC008 - Events with measurement-level product tags (QPC/HBI normalized) are processed correctly**
+
+Test Method: `UsageEventConsumerComponentTest::shouldProcessEventsWithProductInFacts()`
+
+- **Description**: Verify that events where the product tag is on the measurement (not at the event level) are correctly processed through the event-driven tally flow. This emulates the normalized output from swatch-metrics-hbi for QPC-sourced hosts, where product is derived from HBI facts rather than explicit event-level product tags.
+- **Setup**:
+    - swatch-tally service is running
+    - ENABLE_EVENT_DRIVEN_TALLY feature flag is ENABLED via unleash
+    - Kafka bridge subscribed to SERVICE_INSTANCE_INGRESS topic (input) and USAGE topic (output)
+    - Kafka bridge uses binary format for USAGE topic consumption
+    - Test organization (test-org-252) is ready to receive events
+- **Action**:
+    - Enable the ENABLE_EVENT_DRIVEN_TALLY flag via `unleash.enableEventDrivenTally()`
+    - Create an Event matching HBI-normalized QPC output:
+        - eventSource: "HBI_EVENT"
+        - eventType: "INSTANCE_CREATED"
+        - orgId: "test-org-252"
+        - instanceId: "instance-003"
+        - serviceType: "HBI_HOST"
+        - timestamp: current time
+        - No event-level product_tag (absent)
+        - No product IDs (empty list)
+        - No role
+        - measurement: Sockets = 2.0, with product_tag "RHEL for x86" on the measurement
+    - Publish Event to SERVICE_INSTANCE_INGRESS Kafka topic via kafkaBridge
+- **Verification**:
+    - Service logs contain "Event-driven tally: Saved 1"
+    - Service logs contain "Produced 1 UsageEvent messages"
+    - UsageEvent is consumed from USAGE Kafka topic via waitForKafkaMessage
+    - UsageEvent has correct orgId and metricId ("Sockets")
+    - UsageEvent measurement has correct productTag ("RHEL for x86")
+- **Expected Result**:
+    - Event with measurement-level product tags is accepted by validation (not rejected by autoPopulateProductTags fallback)
+    - Event is flattened and saved to the DB
+    - UsageEvent is sent to the USAGE Kafka topic with correct product tag mapping
+    - Measurement-level product tag is preserved through the pipeline
+
 ## Validation and Error Handling
 
 **usage-consumer-TC006 - Events with validation errors are rejected**
