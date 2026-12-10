@@ -67,6 +67,31 @@ class ClientProxyTest {
   }
 
   @Test
+  void authenticatedClientRequiresTokenProvider() {
+    ClientConfig config =
+        ClientConfig.builder()
+            .name("export-service")
+            .uri("https://export.example")
+            .authenticated(true)
+            .build();
+
+    assertThrows(IllegalStateException.class, () -> ClientProxy.buildHttpClient(config, null));
+  }
+
+  @Test
+  void authenticatedRestEasyClientRejectsHttpEndpoint() {
+    ClientConfig config =
+        ClientConfig.builder()
+            .name("export-service")
+            .uri("http://export.example")
+            .authenticated(true)
+            .build();
+
+    assertThrows(
+        IllegalStateException.class, () -> ClientProxy.buildHttpClient(config, () -> "test-token"));
+  }
+
+  @Test
   void loadsStoreFromJarUrl() throws Exception {
     char[] password = "changeit".toCharArray();
     KeyStore store = KeyStore.getInstance("JKS");
@@ -89,7 +114,7 @@ class ClientProxyTest {
               .trustStoreType("JKS")
               .build();
 
-      try (Client ignored = ClientProxy.buildHttpClient(config)) {
+      try (Client ignored = ClientProxy.buildHttpClient(config, null)) {
         // The client is built to verify that the JAR resource was loaded successfully.
       }
     } finally {

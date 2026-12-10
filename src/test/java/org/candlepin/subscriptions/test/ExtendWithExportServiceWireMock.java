@@ -32,12 +32,17 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.common.ConsoleNotifier;
 import com.redhat.cloud.event.apps.exportservice.v1.ResourceRequest;
 import com.redhat.cloud.event.parser.GenericConsoleCloudEvent;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.shaded.org.awaitility.Awaitility;
 
 public interface ExtendWithExportServiceWireMock {
+
+  String STORE_PASSWORD = "password";
 
   WireMockServer EXPORT_SERVICE_WIRE_MOCK_SERVER = startWireMockServer();
 
@@ -49,7 +54,21 @@ public interface ExtendWithExportServiceWireMock {
 
   @DynamicPropertySource
   static void registerExportApiProperties(DynamicPropertyRegistry registry) {
-    registry.add("rhsm-subscriptions.export-service.uri", EXPORT_SERVICE_WIRE_MOCK_SERVER::baseUrl);
+    registry.add(
+        "rhsm-subscriptions.export-service.uri", ExtendWithExportServiceWireMock::httpsBaseUrl);
+    registry.add(
+        "rhsm-subscriptions.export-service.truststore",
+        ExtendWithExportServiceWireMock::trustStoreUri);
+    registry.add("rhsm-subscriptions.export-service.truststore-password", () -> STORE_PASSWORD);
+    registry.add("rhsm-subscriptions.export-service.truststore-type", () -> "JKS");
+  }
+
+  static String httpsBaseUrl() {
+    return "https://localhost:" + EXPORT_SERVICE_WIRE_MOCK_SERVER.httpsPort();
+  }
+
+  static String trustStoreUri() {
+    return Path.of(tlsResource("test-ca.jks")).toUri().toString();
   }
 
   default void verifyNoRequestsWereSentToExportServiceWithError(
@@ -113,7 +132,10 @@ public interface ExtendWithExportServiceWireMock {
     var wireMockServer =
         new WireMockServer(
             wireMockConfig()
-                .dynamicPort()
+                .httpDisabled(true)
+                .dynamicHttpsPort()
+                .keystorePath(tlsResource("server.jks"))
+                .keystorePassword(STORE_PASSWORD)
                 .notifier(new ConsoleNotifier(true))
                 // This is mandatory to handle large files, otherwise Wiremock returns 500 Server
                 // Error
@@ -122,7 +144,19 @@ public interface ExtendWithExportServiceWireMock {
                 .stubRequestLoggingDisabled(true)
                 .maxLoggedResponseSize(1000));
     wireMockServer.start();
-    System.out.printf("Running export service on port %d%n", wireMockServer.port());
+    System.out.printf("Running export service on HTTPS port %d%n", wireMockServer.httpsPort());
     return wireMockServer;
+  }
+
+  private static String tlsResource(String fileName) {
+    URL resource = ExtendWithExportServiceWireMock.class.getResource("/tls/" + fileName);
+    if (resource == null) {
+      throw new IllegalStateException("Missing API-module TLS test resource: " + fileName);
+    }
+    try {
+      return Path.of(resource.toURI()).toString();
+    } catch (URISyntaxException e) {
+      throw new IllegalStateException("Invalid API-module TLS test resource URI: " + fileName, e);
+    }
   }
 }

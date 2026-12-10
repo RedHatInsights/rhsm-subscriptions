@@ -27,6 +27,9 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.file.Path;
 import java.util.Map;
 
 /**
@@ -34,6 +37,8 @@ import java.util.Map;
  * Bearer ({@code true}) vs PSK ({@code false}).
  */
 public class ExportApiAuthWireMockResource implements QuarkusTestResourceLifecycleManager {
+
+  private static final String STORE_PASSWORD = "password";
 
   private WireMockServer wireMockServer;
   private String authenticated = "true";
@@ -50,19 +55,41 @@ public class ExportApiAuthWireMockResource implements QuarkusTestResourceLifecyc
     wireMockServer =
         new WireMockServer(
             wireMockConfig()
-                .dynamicPort()
+                .httpDisabled(true)
+                .dynamicHttpsPort()
+                .keystorePath(tlsResource("server.jks"))
+                .keystorePassword(STORE_PASSWORD)
                 .stubRequestLoggingDisabled(true)
                 .maxLoggedResponseSize(1000));
     wireMockServer.start();
     wireMockServer.stubFor(post(urlPathMatching("/internal/export/.*")).willReturn(ok()));
-    String base = wireMockServer.baseUrl();
+    String endpoint = "https://localhost:" + wireMockServer.httpsPort();
     return Map.of(
         "EXPORT_SERVICE_ENDPOINT",
-        base,
+        endpoint,
         "EXPORT_SERVICE_AUTHENTICATED",
         authenticated,
+        "EXPORT_SERVICE_TRUST_STORE_PATH",
+        tlsResource("test-ca.jks"),
+        "EXPORT_SERVICE_TRUST_STORE_PASSWORD",
+        STORE_PASSWORD,
+        "EXPORT_SERVICE_TRUST_STORE_TYPE",
+        "JKS",
         "SWATCH_EXPORT_PSK",
         "placeholder");
+  }
+
+  private static String tlsResource(String fileName) {
+    URL resource = ExportApiAuthWireMockResource.class.getResource("/tls/" + fileName);
+    if (resource == null) {
+      throw new IllegalStateException("Missing swatch-contracts TLS test resource: " + fileName);
+    }
+    try {
+      return Path.of(resource.toURI()).toString();
+    } catch (URISyntaxException e) {
+      throw new IllegalStateException(
+          "Invalid swatch-contracts TLS test resource URI: " + fileName, e);
+    }
   }
 
   @Override
