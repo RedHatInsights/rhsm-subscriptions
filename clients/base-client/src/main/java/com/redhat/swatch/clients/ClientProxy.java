@@ -20,26 +20,22 @@
  */
 package com.redhat.swatch.clients;
 
+import static com.redhat.swatch.clients.utils.ClientUtils.buildTrustManagers;
+import static com.redhat.swatch.clients.utils.ClientUtils.requireHttpsEndpoint;
+
 import jakarta.ws.rs.client.Client;
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.MalformedURLException;
-import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.KeyStore;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.TrustManager;
 import lombok.extern.slf4j.Slf4j;
 import org.jboss.resteasy.client.jaxrs.ResteasyClientBuilder;
 
 /**
  * Lazy client holder for a {@link ClientConfig}. Builds a typed client via a service-specific
- * factory; builds optional RESTEasy HTTP clients from truststore settings on the config.
+ * factory and HTTP clients from truststore settings on the config.
  *
  * @param <CLIENT> generated (or hand-written) API client type
  */
@@ -85,10 +81,19 @@ public class ClientProxy<CLIENT> {
   }
 
   /**
-   * Builds a RESTEasy {@link Client}, applying the config truststore when present so callers can
-   * register request filters (e.g. Bearer auth) on a real client instance.
+   * Builds a RESTEasy {@link Client}, applying the configured truststore and Bearer authentication
+   * when enabled.
    */
-  public static Client buildHttpClient(ClientConfig config) {
+  public static Client buildHttpClient(ClientConfig config, TokenProvider tokenProvider) {
+    if (config.isAuthenticated()) {
+      requireHttpsEndpoint(config.getName(), config.getUri());
+      if (tokenProvider == null) {
+        throw new IllegalStateException(
+            "Client '%s' is authenticated but no token provider is configured"
+                .formatted(config.getName()));
+      }
+    }
+
     var httpClientBuilder = ResteasyClientBuilder.newBuilder();
     Duration readTimeout = config.getReadTimeout();
     if (readTimeout != null && !readTimeout.isZero() && !readTimeout.isNegative()) {
@@ -109,67 +114,32 @@ public class ClientProxy<CLIENT> {
       }
     }
 
-    KeyStore trustStore = loadTrustStore(config);
-    if (trustStore != null) {
-      try {
-        var trustManagers = loadTrustManagers(trustStore);
-        SSLContext sslContext = SSLContext.getInstance("TLS");
-        sslContext.init(null, trustManagers, null);
-        httpClientBuilder = httpClientBuilder.sslContext(sslContext);
-      } catch (Exception e) {
-        throw new IllegalStateException("Failed to build RESTEasy client SSL context", e);
-      }
+    SSLContext sslContext = createSslContext(config);
+    if (sslContext != null) {
+      httpClientBuilder = httpClientBuilder.sslContext(sslContext);
     }
 
-    return httpClientBuilder.build();
+    Client client = httpClientBuilder.build();
+    if (config.isAuthenticated()) {
+      client.register(new BearerAuthFilter(tokenProvider));
+    }
+
+    return client;
   }
 
-  private static KeyStore loadTrustStore(ClientConfig config) {
-    String path = config.getTrustStorePath();
-    if (path == null || path.isBlank()) {
+  private static SSLContext createSslContext(ClientConfig config) {
+    TrustManager[] trustManagers = buildTrustManagers(config);
+    if (trustManagers == null) {
       return null;
     }
 
-    char[] password = config.getTrustStorePassword();
-    String type = config.getTrustStoreType();
-    String resolvedType = type == null || type.isBlank() ? KeyStore.getDefaultType() : type;
     try {
-      KeyStore keyStore = KeyStore.getInstance(resolvedType);
-      try (InputStream input = openInputStream(path)) {
-        keyStore.load(input, password == null || password.length == 0 ? null : password);
-      }
-      return keyStore;
+      SSLContext sslContext = SSLContext.getInstance("TLS");
+      sslContext.init(null, trustManagers, null);
+      return sslContext;
     } catch (Exception e) {
-      throw new IllegalStateException("Failed to load truststore from " + path, e);
+      throw new IllegalStateException("Failed to build HTTP client SSL context", e);
     }
-  }
-
-  private static javax.net.ssl.TrustManager[] loadTrustManagers(KeyStore trustStore)
-      throws Exception {
-    if (trustStore == null) {
-      return null;
-    }
-    TrustManagerFactory trustManagerFactory =
-        TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-    trustManagerFactory.init(trustStore);
-    return trustManagerFactory.getTrustManagers();
-  }
-
-  private static InputStream openInputStream(String path) throws IOException {
-    if (path.startsWith("file:")) {
-      return Files.newInputStream(Path.of(URI.create(path)));
-    }
-    try {
-      URI uri = URI.create(path);
-      if (uri.isAbsolute()) {
-        return uri.toURL().openStream();
-      }
-    } catch (IllegalArgumentException | MalformedURLException e) {
-      // Fall through to a regular filesystem path.
-      log.debug("Failed to open URL {}. Trying regular filesystem path.", path, e);
-    }
-
-    return Files.newInputStream(Path.of(path));
   }
 
   /** Operation against the configured client. */
