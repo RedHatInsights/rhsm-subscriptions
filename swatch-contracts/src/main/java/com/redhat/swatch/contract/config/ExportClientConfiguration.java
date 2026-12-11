@@ -32,10 +32,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.fasterxml.jackson.module.jakarta.xmlbind.JakartaXmlBindAnnotationModule;
 import com.redhat.cloud.event.parser.ConsoleCloudEventParser;
 import com.redhat.swatch.clients.ClientConfig;
-import com.redhat.swatch.clients.OidcTokenProvider;
 import com.redhat.swatch.clients.TokenProvider;
 import com.redhat.swatch.clients.export.SwatchExportApi;
-import com.redhat.swatch.common.security.KesselProperties;
 import com.redhat.swatch.contract.service.export.SubscriptionDataExporterService;
 import com.redhat.swatch.export.CsvExportFileWriter;
 import com.redhat.swatch.export.ExportRequestHandler;
@@ -100,15 +98,6 @@ public class ExportClientConfiguration {
         .readTimeout(readTimeout)
         .maxConnections(maxConnections)
         .build();
-  }
-
-  @Produces
-  @ApplicationScoped
-  TokenProvider exportServiceTokenProvider(KesselProperties kesselProperties) {
-    return new OidcTokenProvider(
-        kesselProperties.authOidcIssuer().orElse(null),
-        kesselProperties.authClientId().orElse(null),
-        kesselProperties.authClientSecret().orElse(null));
   }
 
   @Produces

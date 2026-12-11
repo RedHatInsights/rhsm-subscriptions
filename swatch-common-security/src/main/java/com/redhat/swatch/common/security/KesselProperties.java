@@ -23,7 +23,6 @@ package com.redhat.swatch.common.security;
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
 import java.net.URI;
-import java.util.Optional;
 
 @ConfigMapping(prefix = "swatch.kessel")
 public interface KesselProperties {
@@ -41,12 +40,6 @@ public interface KesselProperties {
 
   @WithDefault("http://localhost:8080")
   String rbacBaseEndpoint();
-
-  Optional<String> authOidcIssuer();
-
-  Optional<String> authClientId();
-
-  Optional<String> authClientSecret();
 
   default String resolvedEndpoint() {
     var ep = endpoint();
