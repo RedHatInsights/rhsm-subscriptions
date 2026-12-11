@@ -133,6 +133,12 @@ properties:
             - Managed-nodes
             - Transfer-gibibytes
             - Storage-gibibyte-months
+        product_tag:
+          description: >
+            Product tag that this specific measurement applies to. When a host has multiple
+            products that support the same metric_id, there will be separate measurement
+          type: string
+          required: false
     required: false
   cloud_provider:
     description: Identifier for the cloud provider of the subject.

@@ -177,8 +177,8 @@ public class EventNormalizer {
       log.debug(
           "Filtered out unsupported measurements for paygo tags {}: {}. Keeping: {}",
           paygoTags,
-          filteredOut.stream().map(Measurement::getMetricId).collect(Collectors.toList()),
-          validMeasurements.stream().map(Measurement::getMetricId).collect(Collectors.toList()));
+          filteredOut.stream().map(Measurement::getMetricId).toList(),
+          validMeasurements.stream().map(Measurement::getMetricId).toList());
     }
     return validMeasurements;
   }
@@ -194,7 +194,12 @@ public class EventNormalizer {
     Event target = new Event();
     resolvedEventMapper.copy(target, from);
     target.setProductTag(Set.of(tag));
-    target.setMeasurements(List.of(measurement));
+    Measurement taggedMeasurement =
+        new Measurement()
+            .withMetricId(measurement.getMetricId())
+            .withValue(measurement.getValue())
+            .withProductTag(tag);
+    target.setMeasurements(List.of(taggedMeasurement));
     return target;
   }
 }
