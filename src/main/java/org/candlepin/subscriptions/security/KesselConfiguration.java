@@ -20,6 +20,8 @@
  */
 package org.candlepin.subscriptions.security;
 
+import com.redhat.swatch.clients.TokenProvider;
+import com.redhat.swatch.clients.rbac.RbacClientConfig;
 import com.redhat.swatch.kessel.KesselClientConfig;
 import com.redhat.swatch.kessel.KesselMetricsRecorder;
 import com.redhat.swatch.kessel.KesselWorkspaceResolver;
@@ -29,8 +31,8 @@ import java.time.Duration;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.candlepin.subscriptions.rbac.KesselProperties;
+import org.candlepin.subscriptions.rbac.RbacApiClientConfiguration;
 import org.project_kessel.api.auth.ClientConfigAuth;
-import org.project_kessel.api.auth.OAuth2AuthRequest;
 import org.project_kessel.api.auth.OAuth2ClientCredentials;
 import org.project_kessel.api.auth.OIDCDiscovery;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -104,15 +106,15 @@ public class KesselConfiguration {
 
   @Bean(initMethod = "init", destroyMethod = "shutdown")
   public SwatchKesselApi kesselAuthorizationClient(
-      KesselProperties props,
       MeterRegistry meterRegistry,
       @Qualifier(KESSEL_API_CLIENT) KesselClientConfig clientConfig,
-      Optional<OAuth2ClientCredentials> oauth2Credentials) {
-    var rbacAuth = oauth2Credentials.map(OAuth2AuthRequest::new).orElse(null);
+      Optional<OAuth2ClientCredentials> oauth2Credentials,
+      @Qualifier(RbacApiClientConfiguration.RBAC_API_CLIENT) RbacClientConfig rbacClientConfig,
+      TokenProvider tokenProvider) {
     KesselMetricsRecorder metricsRecorder = new KesselMicrometerRecorder(meterRegistry);
     return new SwatchKesselApi(
         clientConfig,
-        new KesselWorkspaceResolver(props.getRbacBaseEndpoint(), rbacAuth),
+        new KesselWorkspaceResolver(rbacClientConfig, tokenProvider),
         metricsRecorder,
         oauth2Credentials.orElse(null));
   }

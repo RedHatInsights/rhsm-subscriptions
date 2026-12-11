@@ -19,7 +19,6 @@ rhsm-subscriptions:
     endpoint: ${KESSEL_ENDPOINT}
     insecure: ${KESSEL_INSECURE:true}
     timeout-ms: ${KESSEL_TIMEOUT_MS:5000}
-    rbac-base-endpoint: ${RBAC_BASE_ENDPOINT:${RHSM_RBAC_URL}}
   contracts:
     client:
       back-off-initial-interval: ${CONTRACT_CLIENT_BACK_OFF_INITIAL_INTERVAL_MILLIS:1000}

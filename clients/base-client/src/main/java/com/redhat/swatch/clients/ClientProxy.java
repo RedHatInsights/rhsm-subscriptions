@@ -24,6 +24,7 @@ import static com.redhat.swatch.clients.utils.ClientUtils.buildTrustManagers;
 import static com.redhat.swatch.clients.utils.ClientUtils.requireHttpsEndpoint;
 
 import jakarta.ws.rs.client.Client;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -125,6 +126,19 @@ public class ClientProxy<CLIENT> {
     }
 
     return client;
+  }
+
+  /** Builds a JDK HTTP client using the configured truststore. */
+  public static HttpClient buildJdkHttpClient(ClientConfig config) {
+    if (config.isAuthenticated()) {
+      requireHttpsEndpoint(config.getName(), config.getUri());
+    }
+    HttpClient.Builder clientBuilder = HttpClient.newBuilder();
+    SSLContext sslContext = createSslContext(config);
+    if (sslContext != null) {
+      clientBuilder.sslContext(sslContext);
+    }
+    return clientBuilder.build();
   }
 
   private static SSLContext createSslContext(ClientConfig config) {
