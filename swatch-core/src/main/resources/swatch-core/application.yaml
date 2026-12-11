@@ -148,6 +148,10 @@ spring:
       max-poll-records: 1
 
 rhsm-subscriptions:
+  oidc:
+    issuer: ${KESSEL_AUTH_OIDC_ISSUER:}
+    client-id: ${KESSEL_AUTH_CLIENT_ID:}
+    client-secret: ${KESSEL_AUTH_CLIENT_SECRET:}
   security:
     dev-mode: ${DEV_MODE}
     manual-event-editing-enabled: ${DEVTEST_EVENT_EDITING_ENABLED}

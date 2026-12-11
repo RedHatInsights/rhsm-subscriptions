@@ -40,7 +40,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.logging.DeferredLogFactory;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
+import org.springframework.core.env.PropertySourcesPropertyResolver;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.test.context.ContextConfiguration;
@@ -159,6 +161,38 @@ class ClowderJsonPropertySourceTest {
     var source = new ClowderJsonPropertySource(jsonFromResource(TEST_CLOWDER_CONFIG_JSON));
     assertNull(source.getProperty("clowder.privateDependencyEndpoints.v2.missing-app.service.uri"));
     assertNull(source.getProperty("clowder.dependencyEndpoints.v2.rbac.service.trust-store-path"));
+  }
+
+  @Test
+  void v2RbacEndpointExpressionFallsBackToV1WhenV2IsAbsent() throws Exception {
+    String json =
+        """
+        {
+          "endpoints": [
+            {
+              "app": "rbac",
+              "hostname": "rbac-service.namespace.svc",
+              "name": "service",
+              "port": 8000,
+              "tlsPort": 0
+            }
+          ]
+        }
+        """;
+    var source =
+        new ClowderJsonPropertySource(
+            new ClowderJson(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)),
+                new ObjectMapper()));
+    var propertySources = new MutablePropertySources();
+    propertySources.addFirst(source);
+    var resolver = new PropertySourcesPropertyResolver(propertySources);
+
+    assertEquals(
+        "http://rbac-service.namespace.svc:8000",
+        resolver.resolveRequiredPlaceholders(
+            "${clowder.dependencyEndpoints.v2.rbac.service.uri:"
+                + "${clowder.endpoints.rbac-service.url}}"));
   }
 
   @Test

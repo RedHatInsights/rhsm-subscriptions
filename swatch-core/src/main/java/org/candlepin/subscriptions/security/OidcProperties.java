@@ -20,27 +20,13 @@
  */
 package org.candlepin.subscriptions.security;
 
-import com.redhat.swatch.clients.OidcTokenProvider;
-import com.redhat.swatch.clients.TokenProvider;
-import org.candlepin.subscriptions.rbac.KesselProperties;
-import org.springframework.stereotype.Service;
+import lombok.Data;
+import lombok.ToString;
 
-/** OIDC client-credentials access-token source. */
-@Service
-public class OAuth2TokenProvider implements TokenProvider {
-
-  private final OidcTokenProvider delegate;
-
-  public OAuth2TokenProvider(KesselProperties properties) {
-    this.delegate =
-        new OidcTokenProvider(
-            properties.getAuthOidcIssuer(),
-            properties.getAuthClientId(),
-            properties.getAuthClientSecret());
-  }
-
-  @Override
-  public String getAccessToken() {
-    return delegate.getAccessToken();
-  }
+@Data
+@ToString(exclude = "clientSecret")
+public class OidcProperties {
+  private String issuer;
+  private String clientId;
+  private String clientSecret;
 }

@@ -21,16 +21,11 @@
 package org.candlepin.subscriptions.rbac;
 
 import lombok.Data;
-import lombok.ToString;
 
 @Data
-@ToString(exclude = "authClientSecret")
 public class KesselProperties {
   private String endpoint = "localhost:9000";
   private boolean insecure = true;
   private long timeoutMs = 5000;
   private String rbacBaseEndpoint = "http://localhost:8080";
-  private String authOidcIssuer;
-  private String authClientId;
-  private String authClientSecret;
 }
