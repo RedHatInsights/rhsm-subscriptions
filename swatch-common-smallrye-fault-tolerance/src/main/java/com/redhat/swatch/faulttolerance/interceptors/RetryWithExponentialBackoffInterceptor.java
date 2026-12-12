@@ -35,16 +35,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.eclipse.microprofile.config.Config;
-import org.jboss.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @RetryWithExponentialBackoff
 @Interceptor
 @Priority(jakarta.interceptor.Interceptor.Priority.PLATFORM_BEFORE + 1)
 public class RetryWithExponentialBackoffInterceptor {
 
-  private static final Logger LOGGER =
-      Logger.getLogger(RetryWithExponentialBackoffInterceptor.class);
+  private static final Logger logger =
+      LoggerFactory.getLogger(RetryWithExponentialBackoffInterceptor.class);
   private static final String PROPERTY_START = "${";
   private static final String PROPERTY_END = "}";
   private static final String PROPERTY_DEFAULT = ":";
@@ -65,7 +67,8 @@ public class RetryWithExponentialBackoffInterceptor {
 
     var binding = interceptionContext.get();
     var retry = FaultTolerance.create().withRetry();
-    getOptionalValue(binding.maxRetries(), Integer.class).ifPresent(retry::maxRetries);
+    Optional<Integer> maxRetries = getOptionalValue(binding.maxRetries(), Integer.class);
+    maxRetries.ifPresent(retry::maxRetries);
     var duration = getOptionalValue(binding.delay(), Duration.class);
     if (duration.isPresent()) {
       retry.delay(duration.get().toMillis(), ChronoUnit.MILLIS);
@@ -81,7 +84,81 @@ public class RetryWithExponentialBackoffInterceptor {
         .ifPresent(maxDelay -> exponentialBackoff.maxDelay(maxDelay.toMillis(), ChronoUnit.MILLIS));
     retry = exponentialBackoff.done();
 
-    return retry.done().withDescription(getMethod(context)).build().call(context::proceed);
+    String method = getMethod(context);
+    AtomicInteger attempts = new AtomicInteger();
+    return retry
+        .done()
+        .withDescription(method)
+        .build()
+        .call(() -> {
+          try {
+            return context.proceed();
+          } catch (Exception e) {
+            logFailedAttempt(
+                method, attempts.incrementAndGet(), maxRetries.orElse(null), binding, e);
+            throw e;
+          }
+        });
+  }
+
+  /**
+   * Records each failed invocation attempt so that retried failures (e.g. database deadlocks)
+   * remain visible in the logs instead of being silently absorbed by the retry mechanism.
+   */
+  private void logFailedAttempt(
+      String method,
+      int attempt,
+      Integer maxRetries,
+      RetryWithExponentialBackoff binding,
+      Exception e) {
+    if (!isRetryable(e, binding)) {
+      logger.error(
+          "Invocation of {} failed on attempt {}; the exception is not retryable and will not"
+              + " be retried",
+          method,
+          attempt);
+      return;
+    }
+    if (maxRetries != null && maxRetries >= 0 && attempt > maxRetries) {
+      logger.error(
+          "Invocation of {} failed on attempt {}; all {} configured retries have been exhausted",
+          method,
+          attempt,
+          maxRetries);
+      return;
+    }
+    if (maxRetries == null) {
+      logger.warn(
+          "Invocation of {} failed on attempt {}; the invocation is eligible for another retry",
+          method,
+          attempt);
+    } else if (maxRetries < 0) {
+      logger.warn(
+          "Invocation of {} failed on attempt {}; the invocation is eligible for another retry"
+              + " (retry count is not limited, but the retry duration limit still applies)",
+          method,
+          attempt);
+    } else {
+      logger.warn(
+          "Invocation of {} failed on attempt {}; the invocation is eligible for another retry"
+              + " (up to {} retries)",
+          method,
+          attempt,
+          maxRetries);
+    }
+  }
+
+  private boolean isRetryable(Throwable t, RetryWithExponentialBackoff binding) {
+    Class<? extends Throwable>[] retryOn = binding.retryOn();
+    if (retryOn == null) {
+      return true;
+    }
+    for (Class<? extends Throwable> retryOnType : retryOn) {
+      if (retryOnType.isAssignableFrom(t.getClass())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private String getMethod(InvocationContext context) {
@@ -134,7 +211,7 @@ public class RetryWithExponentialBackoffInterceptor {
     Set<AbstractAnnotationLiteral> bindings =
         InterceptorBindings.getInterceptorBindingLiterals(invocationContext);
     if (bindings == null) {
-      LOGGER.trace("Interceptor bindings not found in ArC");
+      logger.trace("Interceptor bindings not found in ArC");
       // This should only happen when the interception is not managed by Arc.
       return Optional.empty();
     }

@@ -52,7 +52,7 @@ parameters:
   - name: SWATCH_EVENT_PRODUCER_BACK_OFF_MULTIPLIER
     value: '2'
   - name: SWATCH_EVENT_PRODUCER_MAX_ATTEMPTS
-    value: '1'
+    value: '3'
   - name: KAFKA_HBI_HOST_EVENTS_TOPIC
     value: 'platform.inventory.events'
   - name: KAFKA_HBI_HOST_EVENTS_REPLICAS

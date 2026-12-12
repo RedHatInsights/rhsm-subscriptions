@@ -21,6 +21,7 @@
 package com.redhat.swatch.hbi.events.services;
 
 import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_IN;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
@@ -48,6 +49,7 @@ import jakarta.transaction.Synchronization;
 import jakarta.transaction.TransactionSynchronizationRegistry;
 import jakarta.transaction.Transactional;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -87,13 +89,14 @@ class HbiEventConsumerTransactionBoundaryTest {
     hbiEventsIn.send(hbiEvent);
 
     // Wait for the event to be processed (including retries).
-    // The consumer has @RetryWithExponentialBackoff, so we need to wait for all retries to
-    // complete.
+    // The consumer has @RetryWithExponentialBackoff with a default of 3 retries, so we need
+    // to wait for all 4 attempts (1 initial + 3 retries, with 1s/2s/4s backoff between them)
+    // to complete.
     Awaitility.await()
-        .atMost(Duration.ofSeconds(5))
+        .atMost(Duration.ofSeconds(30))
         .untilAsserted(() -> {
-          verify(repo, times(2)).persist(any(HbiHostRelationship.class));
-          verify(outboxRepository, times(2)).persist(any(HbiEventOutbox.class));
+          verify(repo, times(4)).persist(any(HbiHostRelationship.class));
+          verify(outboxRepository, times(4)).persist(any(HbiEventOutbox.class));
         });
 
     // If the outbox record could not be persisted, the relationship change should have
@@ -103,6 +106,44 @@ class HbiEventConsumerTransactionBoundaryTest {
                 expectedRelationship.getOrgId(), expectedRelationship.getInventoryId())
             .isEmpty());
     assertTrue(outboxRepository.findByOrgId(expectedRelationship.getOrgId()).isEmpty());
+  }
+
+  @Test
+  void testFailedTransactionIsRetriedInANewTransaction() {
+    // Simulate a database-level failure (e.g. this transaction being chosen as a deadlock
+    // victim): the first attempt's transaction is marked rollback-only and processing is
+    // aborted, leaving the transaction unusable exactly like a real deadlock does.
+    AtomicBoolean forcedFailure = new AtomicBoolean(false);
+    doAnswer(
+            inv -> {
+              if (forcedFailure.compareAndSet(false, true)) {
+                tsr.setRollbackOnly();
+                throw new PersistenceException(
+                    "FORCED: transaction is no longer usable (simulated deadlock victim).");
+              }
+              return inv.callRealMethod();
+            })
+        .when(repo)
+        .persist(any(HbiHostRelationship.class));
+
+    hbiEventsIn.send(hbiEvent);
+
+    // The consumer must retry the message in a NEW transaction: if the retry ran inside the
+    // failed transaction, every subsequent attempt would be rolled back at commit time and
+    // nothing would be persisted. Only a fresh transaction allows the second attempt to
+    // succeed, so a message whose transaction was rolled back (e.g. a deadlock victim) is
+    // fully reprocessed rather than lost.
+    Awaitility.await()
+        .pollInSameThread()
+        .atMost(Duration.ofSeconds(10))
+        .untilAsserted(() -> {
+          verify(repo, times(2)).persist(any(HbiHostRelationship.class));
+          assertTrue(
+              repo.findByOrgIdAndInventoryId(
+                      expectedRelationship.getOrgId(), expectedRelationship.getInventoryId())
+                  .isPresent());
+          assertEquals(1, outboxRepository.findByOrgId(expectedRelationship.getOrgId()).size());
+        });
   }
 
   @Test
