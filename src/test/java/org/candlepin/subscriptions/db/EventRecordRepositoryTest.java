@@ -210,10 +210,10 @@ class EventRecordRepositoryTest implements ExtendWithSwatchDatabase {
 
     repository.saveAll(List.of(event, event2));
 
-    repository.deleteInBulkEventRecordsByTimestampBefore(now.minusDays(30L));
+    int deletedCount = repository.deleteInBulkEventRecordsByTimestampBefore(now.minusDays(30L));
+    assertEquals(1, deletedCount);
 
     var results = repository.findAll();
-
     assertEquals(1, results.size());
   }
 
