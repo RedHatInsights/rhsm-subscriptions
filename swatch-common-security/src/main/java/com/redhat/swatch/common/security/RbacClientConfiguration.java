@@ -20,7 +20,8 @@
  */
 package com.redhat.swatch.common.security;
 
-import com.redhat.swatch.clients.ClientConfig;
+import com.redhat.swatch.clients.TokenProvider;
+import com.redhat.swatch.clients.rbac.RbacClientConfig;
 import com.redhat.swatch.clients.rbac.RbacService;
 import com.redhat.swatch.clients.rbac.SwatchRbacApi;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -34,7 +35,7 @@ public class RbacClientConfiguration {
 
   public static final String RBAC_SERVICE = "rbac-service";
 
-  @ConfigProperty(name = "RBAC_API_ENDPOINT", defaultValue = "http://localhost:8006/api/rbac/v1")
+  @ConfigProperty(name = "RBAC_ENDPOINT")
   String endpoint;
 
   @ConfigProperty(name = "RBAC_READ_TIMEOUT", defaultValue = "120s")
@@ -42,6 +43,9 @@ public class RbacClientConfiguration {
 
   @ConfigProperty(name = "RBAC_MAX_CONNECTIONS", defaultValue = "100")
   int maxConnections;
+
+  @ConfigProperty(name = "RBAC_AUTHENTICATED")
+  Optional<String> authenticated;
 
   @ConfigProperty(name = "RBAC_TRUST_STORE_PATH")
   Optional<String> trustStorePath;
@@ -54,23 +58,31 @@ public class RbacClientConfiguration {
 
   @Produces
   @ApplicationScoped
-  SwatchRbacApi rbacApi() {
-    ClientConfig config =
-        ClientConfig.builder()
+  SwatchRbacApi rbacApi(TokenProvider tokenProvider) {
+    RbacClientConfig config =
+        RbacClientConfig.builder()
             .name(RBAC_SERVICE)
             .uri(endpoint)
+            .authenticated(parseAuthenticated(authenticated.orElse(null)))
             .trustStorePath(trustStorePath.orElse(null))
             .trustStorePassword(trustStorePassword.map(String::toCharArray).orElse(null))
             .trustStoreType(trustStoreType.orElse(null))
             .readTimeout(readTimeout)
             .maxConnections(maxConnections)
             .build();
-    return new SwatchRbacApi(config);
+    return new SwatchRbacApi(config, tokenProvider);
   }
 
   @Produces
   @ApplicationScoped
   RbacService rbacService(SwatchRbacApi rbacApi) {
     return new RbacService(rbacApi);
+  }
+
+  private static Boolean parseAuthenticated(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    return Boolean.parseBoolean(raw.trim());
   }
 }

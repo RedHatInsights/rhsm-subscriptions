@@ -23,7 +23,6 @@ package com.redhat.swatch.common.security;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class KesselPropertiesTest {
@@ -82,21 +81,6 @@ class KesselPropertiesTest {
       @Override
       public String rbacBaseEndpoint() {
         return "http://localhost:8080";
-      }
-
-      @Override
-      public Optional<String> authOidcIssuer() {
-        return Optional.empty();
-      }
-
-      @Override
-      public Optional<String> authClientId() {
-        return Optional.empty();
-      }
-
-      @Override
-      public Optional<String> authClientSecret() {
-        return Optional.empty();
       }
     };
   }

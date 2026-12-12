@@ -20,11 +20,11 @@
  */
 package com.redhat.swatch.clients.rbac;
 
+import com.redhat.swatch.clients.ClientInfo;
 import com.redhat.swatch.clients.rbac.api.model.Access;
 import java.util.List;
 
-public interface RbacApi {
-
+public interface RbacApi extends ClientInfo {
   List<Access> getCurrentUserAccess(String applicationName) throws RbacApiException;
 
   List<Access> getCurrentIdentityAccess(String applicationName, String identity)
