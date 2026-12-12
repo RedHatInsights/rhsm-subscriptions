@@ -48,13 +48,11 @@ public class NormalizedFacts {
   private String syncTimestamp;
   private boolean isVirtual;
   private String hypervisorUuid;
-  private Set<String> productTags;
   private Set<String> productIds;
   private HardwareType hardwareType;
   private OffsetDateTime lastSeen;
   private boolean isHypervisor;
   private boolean isUnmappedGuest;
-  private boolean skipRhsmFacts;
 
   public boolean isGuest() {
     return isVirtual() && StringUtils.isNotEmpty(getHypervisorUuid());

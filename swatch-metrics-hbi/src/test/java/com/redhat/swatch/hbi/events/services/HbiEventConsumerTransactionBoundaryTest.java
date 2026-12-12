@@ -20,16 +20,15 @@
  */
 package com.redhat.swatch.hbi.events.services;
 
-import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_IN;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import com.redhat.swatch.hbi.events.dtos.hbi.HbiEvent;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostCreateUpdateEvent;
 import com.redhat.swatch.hbi.events.repository.HbiEventOutbox;
 import com.redhat.swatch.hbi.events.repository.HbiEventOutboxRepository;
@@ -39,27 +38,23 @@ import com.redhat.swatch.hbi.events.test.helpers.HbiEventTestData;
 import com.redhat.swatch.hbi.events.test.helpers.HbiEventTestHelper;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.InjectSpy;
-import io.smallrye.reactive.messaging.memory.InMemoryConnector;
-import io.smallrye.reactive.messaging.memory.InMemorySource;
-import jakarta.enterprise.inject.Any;
 import jakarta.inject.Inject;
 import jakarta.persistence.PersistenceException;
+import jakarta.transaction.RollbackException;
 import jakarta.transaction.Synchronization;
 import jakarta.transaction.TransactionSynchronizationRegistry;
 import jakarta.transaction.Transactional;
-import java.time.Duration;
-import org.awaitility.Awaitility;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 @QuarkusTest
 class HbiEventConsumerTransactionBoundaryTest {
-  @Inject @Any InMemoryConnector connector;
   @InjectSpy HbiHostRelationshipRepository repo;
   @InjectSpy HbiEventOutboxRepository outboxRepository;
   @Inject HbiEventTestHelper hbiEventTestHelper;
   @Inject TransactionSynchronizationRegistry tsr;
-  private InMemorySource<HbiEvent> hbiEventsIn;
+  @Inject HbiEventConsumer consumer;
 
   private HbiHostCreateUpdateEvent hbiEvent;
   private HbiHostRelationship expectedRelationship;
@@ -67,7 +62,6 @@ class HbiEventConsumerTransactionBoundaryTest {
   @Transactional
   @BeforeEach
   void setup() {
-    hbiEventsIn = connector.source(HBI_HOST_EVENTS_IN);
     repo.deleteAll();
     outboxRepository.deleteAll();
 
@@ -78,23 +72,14 @@ class HbiEventConsumerTransactionBoundaryTest {
 
   @Test
   void testHbiHostRelationshipNotPersistedIfOutboxRecordFailsToPersist() {
-    doThrow(
-            new PersistenceException(
-                "FORCED: Ensure that the database transaction is rolled back on failure."))
-        .when(outboxRepository)
-        .persist(any(HbiEventOutbox.class));
+    var failure =
+        new PersistenceException(
+            "FORCED: Ensure that the database transaction is rolled back on failure.");
+    doThrow(failure).when(outboxRepository).persist(any(HbiEventOutbox.class));
 
-    hbiEventsIn.send(hbiEvent);
-
-    // Wait for the event to be processed (including retries).
-    // The consumer has @RetryWithExponentialBackoff, so we need to wait for all retries to
-    // complete.
-    Awaitility.await()
-        .atMost(Duration.ofSeconds(5))
-        .untilAsserted(() -> {
-          verify(repo, times(2)).persist(any(HbiHostRelationship.class));
-          verify(outboxRepository, times(2)).persist(any(HbiEventOutbox.class));
-        });
+    assertSame(failure, assertThrows(PersistenceException.class, () -> consumer.consume(hbiEvent)));
+    verify(repo, times(2)).persist(any(HbiHostRelationship.class));
+    verify(outboxRepository, times(2)).persist(any(HbiEventOutbox.class));
 
     // If the outbox record could not be persisted, the relationship change should have
     // been rolled back.
@@ -127,14 +112,13 @@ class HbiEventConsumerTransactionBoundaryTest {
         .when(outboxRepository)
         .persist(any(HbiEventOutbox.class));
 
-    // Send the event and await persist invocation
-    hbiEventsIn.send(hbiEvent);
-    Awaitility.await()
-        .atMost(Duration.ofSeconds(2))
-        .untilAsserted(() -> {
-          verify(repo, atLeastOnce()).persist(any(HbiHostRelationship.class));
-          verify(outboxRepository, atLeastOnce()).persist(any(HbiEventOutbox.class));
-        });
+    // Invoke the CDI bean synchronously so the retry finishes before the test ends.
+    var failure = assertThrows(Exception.class, () -> consumer.consume(hbiEvent));
+    assertTrue(
+        ExceptionUtils.indexOfType(failure, RollbackException.class) >= 0,
+        () -> "Expected a RollbackException in the cause chain: " + failure);
+    verify(repo, times(2)).persist(any(HbiHostRelationship.class));
+    verify(outboxRepository, times(2)).persist(any(HbiEventOutbox.class));
 
     // Make sure that the relationship is not found (transaction rolled back on commit)
     assertTrue(

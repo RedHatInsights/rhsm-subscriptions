@@ -35,6 +35,10 @@ import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostFacts;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostSystemProfile;
 import com.redhat.swatch.hbi.events.normalization.facts.RhsmFacts;
 import com.redhat.swatch.hbi.events.normalization.facts.SatelliteFacts;
+import com.redhat.swatch.hbi.events.normalization.product.QpcProductRule;
+import com.redhat.swatch.hbi.events.normalization.product.RhsmProductsProductRule;
+import com.redhat.swatch.hbi.events.normalization.product.SatelliteRoleProductRule;
+import com.redhat.swatch.hbi.events.normalization.product.SystemProfileProductIdsProductRule;
 import com.redhat.swatch.hbi.events.repository.HbiHostRelationship;
 import com.redhat.swatch.hbi.events.services.HbiHostRelationshipService;
 import java.time.Duration;
@@ -55,6 +59,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -70,7 +75,19 @@ class FactNormalizerTest {
     ApplicationConfiguration config = new ApplicationConfiguration();
     config.setHostLastSyncThreshold(Duration.ofHours(24));
     clock = config.applicationClock();
-    normalizer = new FactNormalizer(clock, config, hbiHostRelationshipService);
+    ProductNormalizer productNormalizer =
+        new ProductNormalizer(
+            new SystemProfileProductIdsProductRule(),
+            new SatelliteRoleProductRule(),
+            new RhsmProductsProductRule(),
+            new QpcProductRule());
+    normalizer =
+        new FactNormalizer(
+            clock,
+            config,
+            hbiHostRelationshipService,
+            productNormalizer,
+            new MeasurementNormalizer(config, productNormalizer));
   }
 
   // Basic facts are facts that require no logic when deciding the value.
@@ -78,7 +95,7 @@ class FactNormalizerTest {
   @Test
   void testNormalizationOfBasicFacts() {
     Host host = new Host(hbiHost());
-    NormalizedFacts normalizedFacts = normalizer.normalize(host);
+    NormalizedFacts normalizedFacts = normalizer.normalize(host).facts();
     assertEquals(host.getOrgId(), normalizedFacts.getOrgId());
     assertEquals(host.getInventoryId(), normalizedFacts.getInventoryId());
     assertEquals(host.getInsightsId(), normalizedFacts.getInsightsId());
@@ -104,7 +121,8 @@ class FactNormalizerTest {
     HbiHost hbiHost = hbiHost();
     hbiHost.setId(inventoryId);
     hbiHost.setProviderId(providerId);
-    assertEquals(expectedInstanceId, normalizer.normalize(new Host(hbiHost)).getInstanceId());
+    assertEquals(
+        expectedInstanceId, normalizer.normalize(new Host(hbiHost)).facts().getInstanceId());
   }
 
   static Stream<Arguments> cloudProviderParams() {
@@ -132,7 +150,7 @@ class FactNormalizerTest {
     hbiHost.getSystemProfile().setCloudProvider(cloudProviderFact);
 
     Host host = new Host(hbiHost);
-    NormalizedFacts normalizedFacts = normalizer.normalize(host);
+    NormalizedFacts normalizedFacts = normalizer.normalize(host).facts();
     assertEquals(expectedType, normalizedFacts.getCloudProviderType());
     assertEquals(expectedProvider, normalizedFacts.getCloudProvider());
   }
@@ -165,7 +183,8 @@ class FactNormalizerTest {
       hbiHost.setFacts(List.of(satelliteFacts));
     }
     assertEquals(
-        expectedHypervisorUuid, normalizer.normalize(new Host(hbiHost)).getHypervisorUuid());
+        expectedHypervisorUuid,
+        normalizer.normalize(new Host(hbiHost)).facts().getHypervisorUuid());
   }
 
   static Stream<Arguments> isHypervisorNormalizationParams() {
@@ -179,7 +198,7 @@ class FactNormalizerTest {
     when(hbiHostRelationshipService.isHypervisor(
             hbiHost.getOrgId(), hbiHost.getSubscriptionManagerId()))
         .thenReturn(expectedHypervisor);
-    NormalizedFacts facts = normalizer.normalize(new Host(hbiHost));
+    NormalizedFacts facts = normalizer.normalize(new Host(hbiHost)).facts();
     assertEquals(expectedHypervisor, facts.isHypervisor());
     assertEquals(hbiHost.getSubscriptionManagerId(), facts.getSubscriptionManagerId());
   }
@@ -198,7 +217,7 @@ class FactNormalizerTest {
     when(hbiHostRelationshipService.findHypervisor(hbiHost.getOrgId(), expectedHypervisorUuid))
         .thenReturn(isHypervisorKnown ? Optional.of(new HbiHostRelationship()) : Optional.empty());
 
-    NormalizedFacts facts = normalizer.normalize(new Host(hbiHost));
+    NormalizedFacts facts = normalizer.normalize(new Host(hbiHost)).facts();
     assertEquals(!isHypervisorKnown, facts.isUnmappedGuest());
     assertEquals(expectedHypervisorUuid, facts.getHypervisorUuid());
   }
@@ -234,7 +253,7 @@ class FactNormalizerTest {
     hbiHost.setFacts(hbiHostFacts);
     hbiHost.getSystemProfile().setInfrastructureType(infrastructureType);
 
-    assertEquals(expectedToBeVirtual, normalizer.normalize(new Host(hbiHost)).isVirtual());
+    assertEquals(expectedToBeVirtual, normalizer.normalize(new Host(hbiHost)).facts().isVirtual());
   }
 
   static Stream<Arguments> hardwareTypeParams() {
@@ -260,7 +279,8 @@ class FactNormalizerTest {
     HbiHost hbiHost = hbiHost();
     hbiHost.getSystemProfile().setCloudProvider(sysProfileCloudProvider);
     hbiHost.getSystemProfile().setInfrastructureType(sysProfileInfraType);
-    assertEquals(expectedHardwareType, normalizer.normalize(new Host(hbiHost)).getHardwareType());
+    assertEquals(
+        expectedHardwareType, normalizer.normalize(new Host(hbiHost)).facts().getHardwareType());
   }
 
   static Stream<Arguments> skipRhsmFactsParams() {
@@ -299,6 +319,7 @@ class FactNormalizerTest {
     rhsmFacts.getFacts().put(RhsmFacts.SLA_FACT, ServiceLevel.PREMIUM.getValue());
     rhsmFacts.getFacts().put(RhsmFacts.PRODUCT_IDS_FACT, List.of("69"));
 
+    rhsmFacts.getFacts().put(RhsmFacts.SYSTEM_PURPOSE_UNITS_FACT, "Sockets");
     hbiHostFacts.add(rhsmFacts);
 
     HbiHostFacts satelliteFacts = satelliteFacts();
@@ -308,11 +329,45 @@ class FactNormalizerTest {
 
     HbiHost hbiHost = hbiHost();
     hbiHost.setFacts(hbiHostFacts);
+    hbiHost.getSystemProfile().setSockets(2);
+    hbiHost.getSystemProfile().setCoresPerSocket(4);
 
-    NormalizedFacts normalizedFacts = normalizer.normalize(new Host(hbiHost));
+    NormalizedHost normalizedHost = normalizer.normalize(new Host(hbiHost));
+    NormalizedFacts normalizedFacts = normalizedHost.facts();
     assertEquals(expectedUsage.getValue(), normalizedFacts.getUsage());
     assertEquals(expectedSla.getValue(), normalizedFacts.getSla());
-    assertEquals(expectedProductTags, normalizedFacts.getProductTags());
+    assertEquals(
+        expectedProductTags.stream()
+            .map(tag -> new NormalizedHost.NormalizedMeasurement("Sockets", 2, tag))
+            .toList(),
+        normalizedHost.measurements());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void testRhsmMeasurementUnitsApplyOnlyWhenFactsAreFresh(boolean stale) {
+    HbiHost hbiHost = hbiHost();
+    HbiHostSystemProfile.InstalledProduct product = new HbiHostSystemProfile.InstalledProduct();
+    product.setId("290");
+    hbiHost.getSystemProfile().setInstalledProducts(List.of(product));
+    hbiHost.getSystemProfile().setSockets(2);
+    hbiHost.getSystemProfile().setCoresPerSocket(4);
+
+    HbiHostFacts rhsmFacts = rhsmHbiFacts();
+    OffsetDateTime syncTimestamp = stale ? clock.now().minusMonths(1) : clock.now();
+    rhsmFacts.getFacts().put(RhsmFacts.SYNC_TIMESTAMP_FACT, syncTimestamp.toString());
+    rhsmFacts.getFacts().put(RhsmFacts.SYSTEM_PURPOSE_UNITS_FACT, "Sockets");
+    hbiHost.setFacts(List.of(rhsmFacts));
+
+    String tag = "OpenShift Container Platform";
+    NormalizedHost normalized = normalizer.normalize(new Host(hbiHost));
+    assertEquals(
+        stale
+            ? List.of(
+                new NormalizedHost.NormalizedMeasurement("Cores", 8, tag),
+                new NormalizedHost.NormalizedMeasurement("Sockets", 2, tag))
+            : List.of(new NormalizedHost.NormalizedMeasurement("Sockets", 2, tag)),
+        normalized.measurements());
   }
 
   static Stream<Arguments> usageParams() {
@@ -357,7 +412,7 @@ class FactNormalizerTest {
     hbiHost.setFacts(hbiHostFacts);
     assertEquals(
         Objects.nonNull(expectedUsage) ? expectedUsage.getValue() : null,
-        normalizer.normalize(new Host(hbiHost)).getUsage());
+        normalizer.normalize(new Host(hbiHost)).facts().getUsage());
   }
 
   @Test
@@ -413,7 +468,7 @@ class FactNormalizerTest {
     hbiHost.setFacts(hbiHostFacts);
     assertEquals(
         Objects.nonNull(expectedSla) ? expectedSla.getValue() : null,
-        normalizer.normalize(new Host(hbiHost)).getSla());
+        normalizer.normalize(new Host(hbiHost)).facts().getSla());
   }
 
   @Test
@@ -431,14 +486,11 @@ class FactNormalizerTest {
 
     HbiHost hbiHost = hbiHost();
     hbiHost.setFacts(hbiHostFacts);
-    return normalizer.normalize(new Host(hbiHost));
+    return normalizer.normalize(new Host(hbiHost)).facts();
   }
 
   @Test
   void testProductIdsAndProductTagsAreNormalized() {
-    // NOTE: The logic around product normalization is tested in ProductNormalizerTest.
-    //       This test only ensures that products are being normalized and included in
-    //       the normalized facts.
     List<HbiHostFacts> hbiHostFacts = new ArrayList<>();
     HbiHostFacts rhsmFacts = rhsmHbiFacts();
     rhsmFacts.getFacts().put(RhsmFacts.SYNC_TIMESTAMP_FACT, clock.now().toString());
@@ -448,26 +500,29 @@ class FactNormalizerTest {
     HbiHost hbiHost = hbiHost();
     hbiHost.setFacts(hbiHostFacts);
 
-    NormalizedFacts normalizedFacts = normalizer.normalize(new Host(hbiHost));
-    assertEquals(Set.of("RHEL for x86"), normalizedFacts.getProductTags());
-    assertEquals(Set.of("69"), normalizedFacts.getProductIds());
+    hbiHost.getSystemProfile().setSockets(2);
+    NormalizedHost normalized = normalizer.normalize(new Host(hbiHost));
+    assertEquals(Set.of("69"), normalized.facts().getProductIds());
+    assertEquals(
+        List.of(new NormalizedHost.NormalizedMeasurement("Sockets", 2, "RHEL for x86")),
+        normalized.measurements());
   }
 
   @Test
   void testIs3rdPartyMigrated() {
     // Empty system profile facts.
     HbiHost hbiHost = hbiHost();
-    assertFalse(normalizer.normalize(new Host(hbiHost)).is3rdPartyMigrated());
+    assertFalse(normalizer.normalize(new Host(hbiHost)).facts().is3rdPartyMigrated());
 
     // Null conversions
     hbiHost.getSystemProfile().setConversions(null);
-    assertFalse(normalizer.normalize(new Host(hbiHost)).is3rdPartyMigrated());
+    assertFalse(normalizer.normalize(new Host(hbiHost)).facts().is3rdPartyMigrated());
 
     // Conversions with activity
     HbiHostSystemProfile.Conversion conversion = new HbiHostSystemProfile.Conversion();
     conversion.setActivity(true);
     hbiHost.getSystemProfile().setConversions(conversion);
-    assertTrue(normalizer.normalize(new Host(hbiHost)).is3rdPartyMigrated());
+    assertTrue(normalizer.normalize(new Host(hbiHost)).facts().is3rdPartyMigrated());
   }
 
   static Stream<Arguments> lastSeenParams() {
@@ -483,7 +538,7 @@ class FactNormalizerTest {
   void testLastSeenNormalization(String hostUpdatedDate, OffsetDateTime expectedLastSeen) {
     HbiHost hbiHost = hbiHost();
     hbiHost.updated = Objects.nonNull(hostUpdatedDate) ? hostUpdatedDate : null;
-    assertEquals(expectedLastSeen, normalizer.normalize(new Host(hbiHost)).getLastSeen());
+    assertEquals(expectedLastSeen, normalizer.normalize(new Host(hbiHost)).facts().getLastSeen());
   }
 
   private HbiHost hbiHost() {
