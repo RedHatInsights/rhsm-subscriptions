@@ -42,6 +42,7 @@ import org.project_kessel.api.auth.OIDCDiscovery;
 public class KesselConfiguration {
 
   @Inject KesselProperties properties;
+  @Inject OidcProperties oidcProperties;
   @Inject MeterRegistry meterRegistry;
 
   @Produces
@@ -76,9 +77,9 @@ public class KesselConfiguration {
   }
 
   private OAuth2ClientCredentials initializeOAuth2Credentials() {
-    var issuerUrl = properties.authOidcIssuer().filter(s -> !s.isBlank());
-    var clientId = properties.authClientId().filter(s -> !s.isBlank());
-    var clientSecret = properties.authClientSecret().filter(s -> !s.isBlank());
+    var issuerUrl = oidcProperties.issuer().filter(s -> !s.isBlank());
+    var clientId = oidcProperties.clientId().filter(s -> !s.isBlank());
+    var clientSecret = oidcProperties.clientSecret().filter(s -> !s.isBlank());
     if (issuerUrl.isEmpty() || clientId.isEmpty() || clientSecret.isEmpty()) {
       log.info(
           "OAuth2 credentials not configured; Kessel gRPC will use TLS only, RBAC workspace"
