@@ -108,24 +108,29 @@ public class EventNormalizer {
   }
 
   public Event normalizeEvent(Event event) {
-    // Truncate timestamp to the beginning of the hour
-    if (event.getTimestamp() != null) {
-      event.setTimestamp(
-          event.getTimestamp().withOffsetSameInstant(ZoneOffset.UTC).truncatedTo(ChronoUnit.HOURS));
-    }
+    if (!Objects.equals(event.getServiceType(), "HBI_HOST")) {
+      // Truncate timestamp to the beginning of the hour
+      if (event.getTimestamp() != null) {
+        event.setTimestamp(
+            event
+                .getTimestamp()
+                .withOffsetSameInstant(ZoneOffset.UTC)
+                .truncatedTo(ChronoUnit.HOURS));
+      }
 
-    // NOTE we will probably remove the below serviceType normalization
-    // after https://issues.redhat.com/browse/SWATCH-2533
-    // placeholder card to remove it in https://issues.redhat.com/browse/SWATCH-2794
-    if (Objects.nonNull(event.getServiceType())
-        && event.getServiceType().equals(ANSIBLE_INFRASTRUCTURE_HOUR)) {
-      event.setServiceType("Ansible Managed Node");
-    }
+      // NOTE we will probably remove the below serviceType normalization
+      // after https://issues.redhat.com/browse/SWATCH-2533
+      // placeholder card to remove it in https://issues.redhat.com/browse/SWATCH-2794
+      if (Objects.nonNull(event.getServiceType())
+          && event.getServiceType().equals(ANSIBLE_INFRASTRUCTURE_HOUR)) {
+        event.setServiceType("Ansible Managed Node");
+      }
 
-    // Filter out non-paygo product tags and measurements
-    Set<String> payGoTags = getPayGoTags(event.getProductTag());
-    event.setProductTag(payGoTags);
-    event.setMeasurements(getApplicableMeasurements(event.getMeasurements(), payGoTags));
+      // Filter out non-paygo product tags and measurements
+      Set<String> payGoTags = getPayGoTags(event.getProductTag());
+      event.setProductTag(payGoTags);
+      event.setMeasurements(getApplicableMeasurements(event.getMeasurements(), payGoTags));
+    }
 
     return event;
   }

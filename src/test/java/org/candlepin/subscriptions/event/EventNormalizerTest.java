@@ -549,6 +549,30 @@ class EventNormalizerTest {
     }
   }
 
+  @Test
+  void normalizeEventSkipsTimestampTruncationForHbiEvent() {
+    Event event = createEvent();
+    event.setServiceType("HBI_HOST");
+    event.setTimestamp(OffsetDateTime.parse("2026-07-01T12:34:09.804078Z"));
+
+    Event result = normalizer.normalizeEvent(event);
+
+    assertEquals(OffsetDateTime.parse("2026-07-01T12:34:09.804078Z"), result.getTimestamp());
+  }
+
+  @Test
+  void normalizeEventSkipsPaygoFilteringForHbiEvent() {
+    Event event = createEvent();
+    event.setServiceType("HBI_HOST");
+    event.setProductTag(Set.of("rhel-for-x86-els-unconverted"));
+    event.setMeasurements(List.of(createMeasurement(SOCKETS, 2.0)));
+
+    Event result = normalizer.normalizeEvent(event);
+
+    assertTrue(result.getProductTag().contains("rhel-for-x86-els-unconverted"));
+    assertEquals(1, result.getMeasurements().size());
+  }
+
   // Helper methods
 
   private Event createEvent() {

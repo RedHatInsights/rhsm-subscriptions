@@ -78,6 +78,7 @@ class EventControllerTest {
   @MockitoBean private EventRecordRepository eventRecordRepository;
   @MockitoBean private OptInController optInController;
   @MockitoSpyBean private EventNormalizer eventNormalizer;
+  @MockitoSpyBean private EventConflictResolver eventConflictResolver;
   @Captor private ArgumentCaptor<Collection<EventRecord>> eventsSaved;
   @Autowired private MeterRegistry meterRegistry;
   @Autowired private EventController eventController;
@@ -88,6 +89,7 @@ class EventControllerTest {
   String eventRecord4;
   String eventRecord5;
   String eventRecordNegativeMeasurement;
+  String eventRecordHbi;
 
   @BeforeEach
   void setup() {
@@ -217,6 +219,25 @@ class EventControllerTest {
                    ],
                    "service_type": "OpenShift Cluster"
                  }
+        """;
+    eventRecordHbi =
+        """
+        {
+           "sla": "Premium",
+           "org_id": "9",
+           "timestamp": "2023-05-02T00:00:00Z",
+           "event_type": "snapshot",
+           "event_source": "HBI",
+           "instance_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+           "product_tag": ["rhel-for-x86-els-payg-addon"],
+           "service_type": "HBI_HOST",
+           "measurements": [
+             {
+               "metric_id": "vCPUs",
+               "value": 4
+             }
+           ]
+        }
         """;
     when(eventRecordRepository.getEntityManager()).thenReturn(mockEntityManager);
   }
@@ -813,8 +834,8 @@ class EventControllerTest {
     eventController.persistServiceInstances(eventRecords);
 
     ArgumentCaptor<List<EventRecord>> captor = ArgumentCaptor.forClass(List.class);
-    verify(eventRecordRepository).saveAll(captor.capture());
-    var records = captor.getAllValues().get(0);
+    verify(eventRecordRepository, times(2)).saveAll(captor.capture());
+    var records = captor.getAllValues().stream().flatMap(Collection::stream).toList();
     assertEquals(2, records.size());
     assertTrue(records.stream().anyMatch(r -> expectedActiveOrgId.equals(r.getOrgId())));
     assertTrue(records.stream().anyMatch(r -> expecedNonHbiOrgId.equals(r.getOrgId())));
@@ -828,6 +849,29 @@ class EventControllerTest {
     // Opt-in should have been attempted for non-HBI host.
     verify(optInController, never()).isOptedIn(expecedNonHbiOrgId);
     verify(optInController, times(1)).optInByOrgId(expecedNonHbiOrgId, OptInType.PROMETHEUS);
+  }
+
+  @Test
+  void hbiEventsAreSavedDirectlyWithoutConflictResolution() {
+    when(optInController.isOptedIn("9")).thenReturn(true);
+
+    eventController.persistServiceInstances(List.of(eventRecordHbi));
+
+    verify(eventConflictResolver, never()).resolveIncomingEvents(any());
+    verify(eventRecordRepository).saveAll(eventsSaved.capture());
+    List<EventRecord> saved = eventsSaved.getValue().stream().toList();
+    assertEquals(1, saved.size());
+    assertEquals("9", saved.get(0).getOrgId());
+  }
+
+  @Test
+  void mixedBatchSavesHbiDirectlyAndNonHbiViaConflictResolution() {
+    when(optInController.isOptedIn("9")).thenReturn(true);
+
+    eventController.persistServiceInstances(List.of(eventRecord1, eventRecordHbi));
+
+    verify(eventRecordRepository, times(2)).saveAll(any());
+    verify(eventConflictResolver, times(1)).resolveIncomingEvents(any());
   }
 
   private Optional<Meter> getIngestedUsageMetric(

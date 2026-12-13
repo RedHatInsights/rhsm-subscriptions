@@ -32,6 +32,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
@@ -175,36 +176,22 @@ public class EventController {
   public void persistServiceInstances(List<String> eventJsonList)
       throws BatchListenerFailedException {
     ServiceInstancesResult result = parseServiceInstancesResult(eventJsonList);
+
+    Map<Boolean, List<Pair<Event, Integer>>> sortedByIsHBI =
+        result.indexedEvents.stream()
+            .collect(
+                Collectors.partitioningBy(
+                    pair -> "HBI_HOST".equalsIgnoreCase(pair.getKey().getServiceType())));
+
+    List<Pair<Event, Integer>> hbiEvents = sortedByIsHBI.get(true);
+    List<Pair<Event, Integer>> nonHbiEvents = sortedByIsHBI.get(false);
+
     List<EventRecord> savedEvents = new ArrayList<>();
-    try {
-      if (!result.indexedEvents.isEmpty()) {
-        // Check to see if any of the incoming Events are in conflict and if so, resolve them.
-        savedEvents.addAll(
-            transactionHandler.runInNewTransaction(() -> {
-              List<EventRecord> resolved =
-                  resolveEventConflicts(result.indexedEvents.stream().map(Pair::getKey).toList());
-              return repo.saveAll(resolved);
-            }));
-        log.debug("Adding/Updating {} metric events", savedEvents.size());
-      }
-    } catch (Exception saveAllException) {
-      log.warn(
-          "Failed to save events. Retrying individually {} events.", result.indexedEvents.size());
-      result.indexedEvents.forEach(indexedPair -> {
-        try {
-          savedEvents.addAll(
-              transactionHandler.runInNewTransaction(() ->
-                  repo.saveAll(
-                      eventConflictResolver.resolveIncomingEvents(List.of(indexedPair.getKey())))));
-        } catch (Exception individualSaveException) {
-          log.warn(
-              "Failed to save individual event record: {} with error {}.",
-              indexedPair.getKey(),
-              ExceptionUtils.getStackTrace(individualSaveException));
-          throw new BatchListenerFailedException(
-              individualSaveException.getMessage(), indexedPair.getValue());
-        }
-      });
+    if (!nonHbiEvents.isEmpty()) {
+      saveEventsWithRetry(savedEvents, nonHbiEvents, true);
+    }
+    if (!hbiEvents.isEmpty()) {
+      saveEventsWithRetry(savedEvents, hbiEvents, false);
     }
 
     // create the ingested usage metrics for created events
@@ -223,6 +210,45 @@ public class EventController {
 
   public List<EventRecord> resolveEventConflicts(List<Event> toResolve) {
     return eventConflictResolver.resolveIncomingEvents(toResolve);
+  }
+
+  private void saveEventsWithRetry(
+      List<EventRecord> savedEvents,
+      List<Pair<Event, Integer>> eventsToPersist,
+      boolean applyConflictResolution) {
+    try {
+      savedEvents.addAll(
+          transactionHandler.runInNewTransaction(() -> {
+            List<Event> events = eventsToPersist.stream().map(Pair::getKey).toList();
+            List<EventRecord> records =
+                applyConflictResolution
+                    ? resolveEventConflicts(events)
+                    : events.stream().map(EventRecord::new).toList();
+            return repo.saveAll(records);
+          }));
+      log.debug("Adding/Updating {} metric events", savedEvents.size());
+    } catch (Exception saveAllException) {
+      log.warn("Failed to save events. Retrying individually {} events.", eventsToPersist.size());
+      eventsToPersist.forEach(indexedPair -> {
+        try {
+          savedEvents.addAll(
+              transactionHandler.runInNewTransaction(() -> {
+                List<EventRecord> records =
+                    applyConflictResolution
+                        ? eventConflictResolver.resolveIncomingEvents(List.of(indexedPair.getKey()))
+                        : List.of(new EventRecord(indexedPair.getKey()));
+                return repo.saveAll(records);
+              }));
+        } catch (Exception individualSaveException) {
+          log.warn(
+              "Failed to save individual event record: {} with error {}.",
+              indexedPair.getKey(),
+              ExceptionUtils.getStackTrace(individualSaveException));
+          throw new BatchListenerFailedException(
+              individualSaveException.getMessage(), indexedPair.getValue());
+        }
+      });
+    }
   }
 
   private ServiceInstancesResult parseServiceInstancesResult(List<String> eventJsonList) {
