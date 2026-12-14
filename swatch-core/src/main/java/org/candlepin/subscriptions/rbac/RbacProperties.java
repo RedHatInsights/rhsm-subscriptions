@@ -33,4 +33,7 @@ public class RbacProperties extends HttpClientProperties {
 
   /** The RBAC application name that defines the permissions for this application. */
   private String applicationName = "subscriptions";
+
+  /** Whether the configured RBAC endpoint requires authenticated requests. */
+  private Boolean authenticated;
 }

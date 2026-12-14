@@ -276,7 +276,6 @@ parameters:
   - name: KESSEL_AUTH_ENABLED
 #    Environment provides this
   - name: KESSEL_AUTH_OIDC_ISSUER
-  - name: RBAC_BASE_ENDPOINT
 
 # Shared FloorPlan specification for all environments (sandbox, dev, preprod, prod)
 # Only objectStore differs per environment

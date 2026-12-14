@@ -18,29 +18,24 @@
  * granted to use or replicate Red Hat trademarks that are incorporated
  * in this software or its documentation.
  */
-package org.candlepin.subscriptions.security;
+package com.redhat.swatch.kessel;
 
-import com.redhat.swatch.clients.OidcTokenProvider;
 import com.redhat.swatch.clients.TokenProvider;
-import org.candlepin.subscriptions.rbac.KesselProperties;
-import org.springframework.stereotype.Service;
+import java.net.http.HttpRequest;
+import java.util.Objects;
+import org.project_kessel.api.auth.AuthRequest;
+import org.project_kessel.api.auth.OAuth2Exception;
 
-/** OIDC client-credentials access-token source. */
-@Service
-public class OAuth2TokenProvider implements TokenProvider {
+final class TokenProviderAuthRequest implements AuthRequest {
 
-  private final OidcTokenProvider delegate;
+  private final TokenProvider tokenProvider;
 
-  public OAuth2TokenProvider(KesselProperties properties) {
-    this.delegate =
-        new OidcTokenProvider(
-            properties.getAuthOidcIssuer(),
-            properties.getAuthClientId(),
-            properties.getAuthClientSecret());
+  TokenProviderAuthRequest(TokenProvider tokenProvider) {
+    this.tokenProvider = Objects.requireNonNull(tokenProvider, "tokenProvider");
   }
 
   @Override
-  public String getAccessToken() {
-    return delegate.getAccessToken();
+  public void configureRequest(HttpRequest.Builder request) throws OAuth2Exception {
+    request.header("Authorization", "Bearer " + tokenProvider.getAccessToken());
   }
 }

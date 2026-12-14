@@ -20,7 +20,8 @@
  */
 package org.candlepin.subscriptions.rbac;
 
-import com.redhat.swatch.clients.ClientConfig;
+import com.redhat.swatch.clients.TokenProvider;
+import com.redhat.swatch.clients.rbac.RbacClientConfig;
 import org.candlepin.subscriptions.http.ResourcePath;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -41,11 +42,12 @@ public class RbacApiClientConfiguration {
   }
 
   @Bean(name = RBAC_API_CLIENT)
-  ClientConfig rbacServiceConfig(@Qualifier(RBAC_API_QUALIFIER) RbacProperties properties) {
-    return ClientConfig.builder()
+  RbacClientConfig rbacServiceConfig(@Qualifier(RBAC_API_QUALIFIER) RbacProperties properties) {
+    return RbacClientConfig.builder()
         .name("rbac-service")
         .psk(properties.getPsk())
         .uri(properties.getUrl())
+        .authenticated(properties.getAuthenticated())
         .trustStorePath(ResourcePath.from(properties.getTruststore()))
         .trustStorePassword(toPasswordChars(properties.getTruststorePassword()))
         .trustStoreType(properties.getTruststoreType())
@@ -60,7 +62,7 @@ public class RbacApiClientConfiguration {
 
   @Bean
   public RbacApiClientFactory rbacApiClientFactory(
-      @Qualifier(RBAC_API_CLIENT) ClientConfig clientConfig) {
-    return new RbacApiClientFactory(clientConfig);
+      @Qualifier(RBAC_API_CLIENT) RbacClientConfig clientConfig, TokenProvider tokenProvider) {
+    return new RbacApiClientFactory(clientConfig, tokenProvider);
   }
 }
