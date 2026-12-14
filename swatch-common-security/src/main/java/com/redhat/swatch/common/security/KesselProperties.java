@@ -38,9 +38,6 @@ public interface KesselProperties {
   @WithDefault("5000")
   long timeoutMs();
 
-  @WithDefault("http://localhost:8080")
-  String rbacBaseEndpoint();
-
   default String resolvedEndpoint() {
     var ep = endpoint();
     if (!ep.contains("://")) {

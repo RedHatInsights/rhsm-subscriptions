@@ -20,6 +20,8 @@
  */
 package com.redhat.swatch.common.security;
 
+import com.redhat.swatch.clients.TokenProvider;
+import com.redhat.swatch.clients.rbac.SwatchRbacApi;
 import com.redhat.swatch.kessel.KesselClientConfig;
 import com.redhat.swatch.kessel.KesselMetricsRecorder;
 import com.redhat.swatch.kessel.KesselWorkspaceResolver;
@@ -33,7 +35,6 @@ import jakarta.inject.Singleton;
 import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.project_kessel.api.auth.ClientConfigAuth;
-import org.project_kessel.api.auth.OAuth2AuthRequest;
 import org.project_kessel.api.auth.OAuth2ClientCredentials;
 import org.project_kessel.api.auth.OIDCDiscovery;
 
@@ -47,19 +48,17 @@ public class KesselConfiguration {
 
   @Produces
   @Singleton
-  SwatchKesselApi kesselApi() {
+  SwatchKesselApi kesselApi(SwatchRbacApi rbacApi, TokenProvider tokenProvider) {
     String endpoint = properties.resolvedEndpoint();
     boolean insecure = properties.insecure();
     long timeoutMs = properties.timeoutMs();
 
     OAuth2ClientCredentials oauth2Credentials = initializeOAuth2Credentials();
-    OAuth2AuthRequest rbacAuth =
-        oauth2Credentials == null ? null : new OAuth2AuthRequest(oauth2Credentials);
     KesselMetricsRecorder metricsRecorder = new KesselMicrometerRecorder(meterRegistry);
     SwatchKesselApi client =
         new SwatchKesselApi(
             clientConfig(endpoint, insecure, timeoutMs, oauth2Credentials),
-            new KesselWorkspaceResolver(properties.rbacBaseEndpoint(), rbacAuth),
+            new KesselWorkspaceResolver(rbacApi.getConfig(), tokenProvider),
             metricsRecorder,
             oauth2Credentials);
     client.init();

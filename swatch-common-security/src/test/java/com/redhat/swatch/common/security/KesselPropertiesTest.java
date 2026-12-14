@@ -77,11 +77,6 @@ class KesselPropertiesTest {
       public long timeoutMs() {
         return 5000;
       }
-
-      @Override
-      public String rbacBaseEndpoint() {
-        return "http://localhost:8080";
-      }
     };
   }
 }

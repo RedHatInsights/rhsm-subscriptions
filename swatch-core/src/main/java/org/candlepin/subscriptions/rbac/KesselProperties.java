@@ -27,5 +27,4 @@ public class KesselProperties {
   private String endpoint = "localhost:9000";
   private boolean insecure = true;
   private long timeoutMs = 5000;
-  private String rbacBaseEndpoint = "http://localhost:8080";
 }
