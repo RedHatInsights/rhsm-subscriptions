@@ -55,14 +55,18 @@ public class KesselConfiguration {
 
   @Bean(name = KESSEL_API_CLIENT)
   KesselClientConfig kesselServiceConfig(
-      @Qualifier(KESSEL_API_QUALIFIER) KesselProperties properties,
-      Optional<OAuth2ClientCredentials> oauth2Credentials) {
+      @Qualifier(KESSEL_API_QUALIFIER) KesselProperties properties) {
     return KesselClientConfig.builder()
         .name("kessel")
-        .uri(properties.getEndpoint())
-        .authenticated(!properties.isInsecure() && oauth2Credentials.isPresent())
+        .uri(properties.resolvedEndpoint())
+        .authenticated(properties.isAuthenticated())
         .readTimeout(Duration.ofMillis(properties.getTimeoutMs()))
-        .insecure(properties.isInsecure())
+        .trustStorePath(properties.getTruststore())
+        .trustStorePassword(
+            properties.getTruststorePassword() == null
+                ? null
+                : properties.getTruststorePassword().toCharArray())
+        .trustStoreType(properties.getTruststoreType())
         .timeoutMs(properties.getTimeoutMs())
         .build();
   }

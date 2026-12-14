@@ -23,6 +23,7 @@ package com.redhat.swatch.common.security;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class KesselPropertiesTest {
@@ -35,24 +36,26 @@ class KesselPropertiesTest {
 
   @Test
   void resolvedEndpointPassesThroughSchemelessHostPort() {
-    var props = withEndpoint("wiremock-service:8000");
-    assertEquals("wiremock-service:8000", props.resolvedEndpoint());
+    var props = withEndpoint("kessel-v1.example:9000");
+    assertEquals("kessel-v1.example:9000", props.resolvedEndpoint());
   }
 
   @Test
-  void resolvedEndpointExtractsHostFromHttpUrl() {
-    var props = withEndpoint("http://kessel-inventory-api.namespace.svc:8000");
-    assertEquals(
-        "kessel-inventory-api.namespace.svc:" + KesselProperties.GRPC_PORT,
-        props.resolvedEndpoint());
+  void resolvedEndpointUsesV1HttpFallbackHostWhenV2UriIsUnavailable() {
+    var props = withEndpoint("http://kessel-v1.example:8000");
+    assertEquals("kessel-v1.example:" + KesselProperties.GRPC_PORT, props.resolvedEndpoint());
   }
 
   @Test
-  void resolvedEndpointExtractsHostFromHttpsUrl() {
-    var props = withEndpoint("https://kessel-inventory-api.namespace.svc:8000");
-    assertEquals(
-        "kessel-inventory-api.namespace.svc:" + KesselProperties.GRPC_PORT,
-        props.resolvedEndpoint());
+  void resolvedEndpointUsesV2UriHostInsteadOfLegacyHost() {
+    var props = withEndpoint("https://kessel-v2.example:443");
+    assertEquals("kessel-v2.example:" + KesselProperties.GRPC_PORT, props.resolvedEndpoint());
+  }
+
+  @Test
+  void resolvedEndpointUsesConfiguredGrpcPort() {
+    var props = withEndpoint("https://kessel-v2.example:443", 9001);
+    assertEquals("kessel-v2.example:9001", props.resolvedEndpoint());
   }
 
   @Test
@@ -62,6 +65,10 @@ class KesselPropertiesTest {
   }
 
   private static KesselProperties withEndpoint(String endpoint) {
+    return withEndpoint(endpoint, KesselProperties.GRPC_PORT);
+  }
+
+  private static KesselProperties withEndpoint(String endpoint, int grpcPort) {
     return new KesselProperties() {
       @Override
       public String endpoint() {
@@ -69,13 +76,33 @@ class KesselPropertiesTest {
       }
 
       @Override
-      public boolean insecure() {
-        return true;
+      public boolean authenticated() {
+        return false;
+      }
+
+      @Override
+      public int grpcPort() {
+        return grpcPort;
       }
 
       @Override
       public long timeoutMs() {
         return 5000;
+      }
+
+      @Override
+      public Optional<String> trustStorePath() {
+        return Optional.empty();
+      }
+
+      @Override
+      public Optional<String> trustStorePassword() {
+        return Optional.empty();
+      }
+
+      @Override
+      public Optional<String> trustStoreType() {
+        return Optional.empty();
       }
     };
   }
