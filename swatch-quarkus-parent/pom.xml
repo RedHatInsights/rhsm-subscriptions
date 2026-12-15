@@ -15,7 +15,7 @@
   <packaging>pom</packaging>
 
   <properties>
-    <hibernate-jpamodelgen.version>${hibernate-orm.version}</hibernate-jpamodelgen.version>
+    <hibernate-jpamodelgen.version>8.0.0.CR2</hibernate-jpamodelgen.version>
   </properties>
 
   <dependencyManagement>
@@ -26,23 +26,6 @@
         <version>${quarkus.platform.version}</version>
         <type>pom</type>
         <scope>import</scope>
-      </dependency>
-
-      <!-- Align only Hibernate ORM artifacts on the CVE-2026-77874-fixed release. -->
-      <dependency>
-        <groupId>org.hibernate.orm</groupId>
-        <artifactId>hibernate-core</artifactId>
-        <version>${hibernate-orm.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.hibernate.orm</groupId>
-        <artifactId>hibernate-graalvm</artifactId>
-        <version>${hibernate-orm.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.hibernate.orm</groupId>
-        <artifactId>hibernate-jcache</artifactId>
-        <version>${hibernate-orm.version}</version>
       </dependency>
 
       <dependency>
@@ -124,11 +107,6 @@
         <groupId>com.redhat.swatch</groupId>
         <artifactId>swatch-common-info</artifactId>
         <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>jakarta.persistence</groupId>
-        <artifactId>jakarta.persistence-api</artifactId>
-        <version>${jakarta.persistence-api.version}</version>
       </dependency>
       <dependency>
         <groupId>com.redhat.cloud.common</groupId>
