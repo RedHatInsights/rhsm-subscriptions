@@ -41,6 +41,8 @@
                 <library>microprofile</library>
                 <java8>true</java8>
                 <serializationLibrary>jackson</serializationLibrary>
+                <useJackson3>true</useJackson3>
+                <microprofileRestClientVersion>3.0</microprofileRestClientVersion>
               </configOptions>
               <additionalProperties>
                 <!--

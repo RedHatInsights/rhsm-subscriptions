@@ -161,7 +161,7 @@
       <artifactId>mapstruct-processor</artifactId>
     </dependency>
     <dependency>
-      <groupId>com.fasterxml.jackson.dataformat</groupId>
+      <groupId>tools.jackson.dataformat</groupId>
       <artifactId>jackson-dataformat-xml</artifactId>
     </dependency>
     <dependency>
@@ -175,6 +175,10 @@
     <dependency>
       <groupId>com.fasterxml.jackson.datatype</groupId>
       <artifactId>jackson-datatype-jsr310</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.datatype</groupId>
+      <artifactId>jackson-datatype-jdk8</artifactId>
     </dependency>
     <dependency>
       <groupId>io.quarkus</groupId>
@@ -272,6 +276,7 @@
                 <java8>true</java8>
                 <dateLibrary>java8</dateLibrary>
                 <serializationLibrary>jackson</serializationLibrary>
+                <useJackson3>true</useJackson3>
                 <useBeanValidation>true</useBeanValidation>
                 <microprofileRestClientVersion>3.0</microprofileRestClientVersion>
                 <useJakartaEE>true</useJakartaEE>
