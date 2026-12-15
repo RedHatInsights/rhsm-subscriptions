@@ -15,19 +15,6 @@
   <name>SWATCH - Clients - Export Client</name>
 
 
-  <dependencyManagement>
-    <dependencies>
-      <!-- Align Jackson provided compile deps; runtime comes from Spring/Quarkus. -->
-      <dependency>
-        <groupId>com.fasterxml.jackson</groupId>
-        <artifactId>jackson-bom</artifactId>
-        <version>${jackson.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-    </dependencies>
-  </dependencyManagement>
-
   <dependencies>
     <dependency>
       <groupId>com.redhat.swatch.clients</groupId>
