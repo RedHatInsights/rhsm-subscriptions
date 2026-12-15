@@ -20,11 +20,36 @@
  */
 package org.candlepin.subscriptions.rbac;
 
+import java.net.URI;
 import lombok.Data;
+import lombok.ToString;
 
 @Data
+@ToString(exclude = "truststorePassword")
 public class KesselProperties {
   private String endpoint = "localhost:9000";
-  private boolean insecure = true;
+  private boolean authenticated;
+  private int grpcPort = 9000;
   private long timeoutMs = 5000;
+  private String truststore;
+  private String truststorePassword;
+  private String truststoreType;
+
+  public String resolvedEndpoint() {
+    if (endpoint == null || endpoint.isBlank()) {
+      throw new IllegalStateException("Kessel endpoint is not configured");
+    }
+    if (!endpoint.contains("://")) {
+      return endpoint;
+    }
+
+    URI uri = URI.create(endpoint);
+    String host = uri.getHost();
+    String scheme = uri.getScheme();
+    if (host == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+      throw new IllegalArgumentException(
+          "Cannot resolve Kessel gRPC host from endpoint: " + endpoint);
+    }
+    return host + ":" + grpcPort;
+  }
 }

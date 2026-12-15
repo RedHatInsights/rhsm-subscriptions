@@ -23,6 +23,7 @@ package com.redhat.swatch.common.security;
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
 import java.net.URI;
+import java.util.Optional;
 
 @ConfigMapping(prefix = "swatch.kessel")
 public interface KesselProperties {
@@ -32,21 +33,36 @@ public interface KesselProperties {
   @WithDefault("localhost:9000")
   String endpoint();
 
-  @WithDefault("true")
-  boolean insecure();
+  @WithDefault("false")
+  boolean authenticated();
+
+  @WithDefault("9000")
+  int grpcPort();
 
   @WithDefault("5000")
   long timeoutMs();
+
+  Optional<String> trustStorePath();
+
+  Optional<String> trustStorePassword();
+
+  Optional<String> trustStoreType();
 
   default String resolvedEndpoint() {
     var ep = endpoint();
     if (!ep.contains("://")) {
       return ep;
     }
-    var host = URI.create(ep).getHost();
+    var uri = URI.create(ep);
+    var host = uri.getHost();
     if (host == null) {
       throw new IllegalArgumentException("Cannot resolve hostname from Kessel endpoint: " + ep);
     }
-    return host + ":" + GRPC_PORT;
+    String scheme = uri.getScheme();
+    if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+      throw new IllegalArgumentException("Unsupported Kessel endpoint scheme: " + scheme);
+    }
+    // Clowder gives the HTTP(S) endpoint; Kessel gRPC uses the separately configured gRPC port.
+    return host + ":" + grpcPort();
   }
 }
