@@ -21,14 +21,15 @@
 package com.redhat.swatch.contract.resource;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.quarkus.jackson.ObjectMapperCustomizer;
+import io.quarkus.jackson.JsonMapperBuilderCustomizer;
 import jakarta.enterprise.context.ApplicationScoped;
+import tools.jackson.databind.json.JsonMapper;
 
 @ApplicationScoped
-public class JsonNonNull implements ObjectMapperCustomizer {
+public class JsonNonNull implements JsonMapperBuilderCustomizer {
   @Override
-  public void customize(ObjectMapper objectMapper) {
-    objectMapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
+  public void customize(JsonMapper.Builder builder) {
+    builder.changeDefaultPropertyInclusion(
+        inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL));
   }
 }

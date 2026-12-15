@@ -20,10 +20,6 @@
  */
 package com.redhat.swatch.hbi.events.ct.utils;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.redhat.swatch.component.tests.utils.JsonUtils;
 import com.redhat.swatch.configuration.registry.SubscriptionDefinition;
 import com.redhat.swatch.hbi.events.HbiEventConstants;
@@ -48,6 +44,10 @@ import org.candlepin.subscriptions.json.Event.HardwareType;
 import org.candlepin.subscriptions.json.Event.Sla;
 import org.candlepin.subscriptions.json.Event.Usage;
 import org.candlepin.subscriptions.json.Measurement;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Slf4j
 public class SwatchEventHelper {
@@ -482,7 +482,7 @@ public class SwatchEventHelper {
    */
   public static boolean eventsMatch(Event expected, Event actual) {
     try {
-      ObjectMapper mapper = JsonUtils.getObjectMapper();
+      JsonMapper mapper = JsonUtils.getObjectMapper();
       ObjectNode expectedNode = mapper.valueToTree(expected).deepCopy();
       ObjectNode actualNode = mapper.valueToTree(actual).deepCopy();
 

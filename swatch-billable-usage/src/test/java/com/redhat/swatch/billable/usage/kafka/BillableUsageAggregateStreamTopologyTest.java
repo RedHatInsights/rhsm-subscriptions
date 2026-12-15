@@ -28,8 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.redhat.swatch.billable.usage.kafka.streams.BillableUsageAggregationStreamProperties;
 import com.redhat.swatch.billable.usage.kafka.streams.StreamTopologyProducer;
 import com.redhat.swatch.configuration.registry.MetricId;
@@ -58,6 +56,8 @@ import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregateKey;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 class BillableUsageAggregateStreamTopologyTest {
 
@@ -89,17 +89,17 @@ class BillableUsageAggregateStreamTopologyTest {
     properties.setBillableUsageStoreName(BILLABLE_USAGE_STORE);
     properties.setWindowDuration(WINDOW_DURATION);
     properties.setGradeDuration(GRACE_DURATION);
-    ObjectMapper objectMapper = new ObjectMapper();
-    objectMapper.registerModule(new JavaTimeModule());
+    JsonMapper jsonMapper =
+        JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     StreamTopologyProducer topologyProducer =
-        new StreamTopologyProducer(properties, objectMapper, meterRegistry);
+        new StreamTopologyProducer(properties, jsonMapper, meterRegistry);
     testDriver = new TopologyTestDriver(topologyProducer.buildTopology());
 
-    var billableUsageSerde = new ObjectMapperSerde<>(BillableUsage.class, objectMapper);
+    var billableUsageSerde = new ObjectMapperSerde<>(BillableUsage.class, jsonMapper);
     var billableUsageAggregateSerde =
-        new ObjectMapperSerde<>(BillableUsageAggregate.class, objectMapper);
+        new ObjectMapperSerde<>(BillableUsageAggregate.class, jsonMapper);
     var billableUsageAggregateKeySerde =
-        new ObjectMapperSerde<>(BillableUsageAggregateKey.class, objectMapper);
+        new ObjectMapperSerde<>(BillableUsageAggregateKey.class, jsonMapper);
     inputTopic =
         testDriver.createInputTopic(
             BILLABLE_USAGE_TOPIC, new StringSerializer(), billableUsageSerde.serializer());

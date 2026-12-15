@@ -22,25 +22,25 @@ package com.redhat.swatch.contract.service;
 
 import static com.redhat.swatch.contract.config.Channels.IT_OFFERING_SYNC;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.contract.openapi.model.OperationalProductEvent;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @ApplicationScoped
 @Slf4j
 public class ProductStatusKafkaMessageConsumer {
 
-  @Inject ObjectMapper mapper;
+  @Inject JsonMapper mapper;
   @Inject OfferingSyncService service;
 
   @Blocking
   @Incoming(IT_OFFERING_SYNC)
-  public void consumeMessage(String message) throws JsonProcessingException {
+  public void consumeMessage(String message) throws JacksonException {
     log.debug("IT Product Kafka consumer was called");
     if (message == null) {
       return;
@@ -49,11 +49,11 @@ public class ProductStatusKafkaMessageConsumer {
     consumeProduct(message);
   }
 
-  public void consumeProduct(String message) throws JsonProcessingException {
+  public void consumeProduct(String message) throws JacksonException {
     OperationalProductEvent productEvent;
     try {
       productEvent = mapper.readValue(message, OperationalProductEvent.class);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       log.warn("Unable to read IT Product Kafka message from JSON.", e);
       throw e;
     }

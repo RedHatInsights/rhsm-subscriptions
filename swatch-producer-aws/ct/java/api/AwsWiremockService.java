@@ -24,8 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.component.tests.api.WiremockService;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +32,8 @@ import java.util.List;
 import java.util.Map;
 import software.amazon.awssdk.services.marketplacemetering.model.BatchMeterUsageRequest;
 import software.amazon.awssdk.services.marketplacemetering.model.UsageRecord;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 public class AwsWiremockService extends WiremockService {
 
@@ -233,7 +233,7 @@ public class AwsWiremockService extends WiremockService {
         given().when().get("/__admin/requests").then().statusCode(200).extract().response();
 
     try {
-      ObjectMapper objectMapper = new ObjectMapper();
+      JsonMapper objectMapper = JsonMapper.builder().build();
       JsonNode responseJson = objectMapper.readTree(response.getBody().asString());
       JsonNode requests = responseJson.get("requests");
 
@@ -278,7 +278,7 @@ public class AwsWiremockService extends WiremockService {
         given().when().get("/__admin/requests").then().statusCode(200).extract().response();
 
     try {
-      ObjectMapper objectMapper = new ObjectMapper();
+      JsonMapper objectMapper = JsonMapper.builder().build();
       JsonNode responseJson = objectMapper.readTree(response.getBody().asString());
       JsonNode requests = responseJson.get("requests");
 

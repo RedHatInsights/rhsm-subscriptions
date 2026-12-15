@@ -20,13 +20,13 @@
  */
 package com.redhat.swatch.info;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.vertx.http.ManagementInterface;
 import io.vertx.core.buffer.Buffer;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Registers {@code GET /info} on the Quarkus management interface. */
 @ApplicationScoped
@@ -35,12 +35,12 @@ public class InfoRoute {
   private static final String CONTENT_TYPE_JSON = "application/json";
 
   private final InfoAggregator aggregator;
-  private final ObjectMapper objectMapper;
+  private final JsonMapper jsonMapper;
 
   @Inject
-  public InfoRoute(InfoAggregator aggregator, ObjectMapper objectMapper) {
+  public InfoRoute(InfoAggregator aggregator, JsonMapper jsonMapper) {
     this.aggregator = aggregator;
-    this.objectMapper = objectMapper;
+    this.jsonMapper = jsonMapper;
   }
 
   void register(@Observes ManagementInterface managementInterface) {
@@ -49,12 +49,12 @@ public class InfoRoute {
         .get("/info")
         .handler(routingContext -> {
           try {
-            byte[] body = objectMapper.writeValueAsBytes(aggregator.buildInfo());
+            byte[] body = jsonMapper.writeValueAsBytes(aggregator.buildInfo());
             routingContext
                 .response()
                 .putHeader("Content-Type", CONTENT_TYPE_JSON)
                 .end(Buffer.buffer(body));
-          } catch (JsonProcessingException e) {
+          } catch (JacksonException e) {
             routingContext.fail(e);
           }
         });

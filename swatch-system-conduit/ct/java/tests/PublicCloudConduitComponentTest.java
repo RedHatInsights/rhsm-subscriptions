@@ -28,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import api.MessageValidators;
 import api.RhsmApiStubs;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.redhat.swatch.component.tests.api.TestPlanName;
 import com.redhat.swatch.system.conduit.test.model.inventory.HbiFactSet;
 import com.redhat.swatch.system.conduit.test.model.inventory.HbiHost;
@@ -38,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import models.CreateUpdateHostMessage;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 /** Component tests that validate the flow of candlepin records through system-conduit. */
 public class PublicCloudConduitComponentTest extends BaseConduitComponentTest {

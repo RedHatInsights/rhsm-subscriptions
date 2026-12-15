@@ -20,9 +20,9 @@
  */
 package api;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.redhat.swatch.component.tests.api.DefaultMessageValidator;
 import models.CreateUpdateHostMessage;
+import tools.jackson.databind.JsonNode;
 
 public class MessageValidators {
 

@@ -101,7 +101,6 @@ class SubscriptionDataExporterServiceTest {
   @Inject SubscriptionDataExporterService subscriptionDataExporterService;
   @Inject SubscriptionCsvDataMapperService csvDataMapperService;
   @Inject SubscriptionJsonDataMapperService jsonDataMapperService;
-  @Inject ObjectMapper objectMapper;
   @Inject CsvMapper csvMapper;
   @Inject OfferingRepository offeringRepository;
   @InjectMock RbacService rbacService;
@@ -110,6 +109,7 @@ class SubscriptionDataExporterServiceTest {
   @Inject @Any InMemoryConnector connector;
 
   private ConsoleCloudEventParser parser;
+  private final ObjectMapper objectMapper = ConsoleCloudEventParser.buildObjectMapper();
   private OfferingEntity offering;
   private GenericConsoleCloudEvent<ResourceRequest> request;
   private InMemorySource<String> exportChannel;

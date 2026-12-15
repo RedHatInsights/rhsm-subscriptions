@@ -38,8 +38,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.clients.subscription.api.model.ExternalReference;
 import com.redhat.swatch.clients.subscription.api.model.Subscription;
 import com.redhat.swatch.clients.subscription.api.model.SubscriptionProduct;
@@ -73,6 +71,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
 import org.mockito.Mockito;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @QuarkusTest
 class SubscriptionSyncServiceTest {
@@ -312,8 +312,8 @@ class SubscriptionSyncServiceTest {
   }
 
   @Test
-  void shouldRejectSaveSubscriptionsWhenSubscriptionNumberMissing() throws JsonProcessingException {
-    ObjectMapper mapper = new ObjectMapper();
+  void shouldRejectSaveSubscriptionsWhenSubscriptionNumberMissing() throws JacksonException {
+    JsonMapper mapper = JsonMapper.builder().build();
     var subscription = createDto("123", 1);
     subscription.setSubscriptionNumber(null);
     String subscriptionsJson = mapper.writeValueAsString(new Subscription[] {subscription});
@@ -494,8 +494,8 @@ class SubscriptionSyncServiceTest {
   }
 
   @Test
-  void shouldSaveSubscriptionToDatabaseAndReconcile() throws JsonProcessingException {
-    ObjectMapper mapper = new ObjectMapper();
+  void shouldSaveSubscriptionToDatabaseAndReconcile() throws JacksonException {
+    JsonMapper mapper = JsonMapper.builder().build();
     var subscription = createDto("123", 1);
     OfferingEntity offering = OfferingEntity.builder().sku(SKU).build();
     when(offeringRepository.findByIdOptional(SKU)).thenReturn(Optional.of(offering));
@@ -619,8 +619,8 @@ class SubscriptionSyncServiceTest {
   }
 
   @Test
-  void shouldHandleSubscriptionWithoutOffering() throws JsonProcessingException {
-    ObjectMapper mapper = new ObjectMapper();
+  void shouldHandleSubscriptionWithoutOffering() throws JacksonException {
+    JsonMapper mapper = JsonMapper.builder().build();
     var subscription = createDto("123", 1);
     String subscriptionsJson = mapper.writeValueAsString(new Subscription[] {subscription});
     var thrown =
@@ -633,8 +633,8 @@ class SubscriptionSyncServiceTest {
   }
 
   @Test
-  void shouldSaveSubscriptionToDatabaseWithoutReconcile() throws JsonProcessingException {
-    ObjectMapper mapper = new ObjectMapper();
+  void shouldSaveSubscriptionToDatabaseWithoutReconcile() throws JacksonException {
+    JsonMapper mapper = JsonMapper.builder().build();
     var subscription = createDto("123", 1);
     String subscriptionsJson = mapper.writeValueAsString(new Subscription[] {subscription});
     subscriptionSyncService.saveSubscriptions(subscriptionsJson, false);

@@ -24,15 +24,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jboss.logmanager.ExtLogRecord;
 import org.jboss.logmanager.Level;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class LoggingFileJsonFormatterTest {
 
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   @Test
   void emitsFlatJsonWithoutDefaultFields() throws Exception {
@@ -66,12 +66,6 @@ class LoggingFileJsonFormatterTest {
   }
 
   private static long countFields(JsonNode node) {
-    long count = 0;
-    var fields = node.fieldNames();
-    while (fields.hasNext()) {
-      fields.next();
-      count++;
-    }
-    return count;
+    return node.propertyNames().size();
   }
 }

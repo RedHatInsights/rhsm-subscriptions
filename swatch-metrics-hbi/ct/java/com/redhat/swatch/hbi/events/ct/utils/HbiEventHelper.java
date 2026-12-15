@@ -20,9 +20,6 @@
  */
 package com.redhat.swatch.hbi.events.ct.utils;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostCreateUpdateEvent;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostDeleteEvent;
 import com.redhat.swatch.hbi.events.normalization.Host;
@@ -35,11 +32,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 public class HbiEventHelper {
 
-  private static final ObjectMapper objectMapper =
-      new ObjectMapper().registerModule(new JavaTimeModule());
+  private static final JsonMapper objectMapper = JsonMapper.builder().build();
 
   public static HbiHostCreateUpdateEvent getRhsmHostEvent(
       String type,
@@ -189,7 +187,7 @@ public class HbiEventHelper {
   private static <E> E getEvent(String message, Class<E> eventClass) {
     try {
       return objectMapper.readValue(message, eventClass);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new RuntimeException("Unable to create event class from message: " + eventClass, e);
     }
   }

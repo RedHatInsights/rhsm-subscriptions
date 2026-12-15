@@ -20,7 +20,6 @@
  */
 package com.redhat.swatch.contract.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.clients.product.JsonProductDataSource;
 import com.redhat.swatch.clients.product.ProductService;
 import com.redhat.swatch.contract.config.Channels;
@@ -54,6 +53,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.reactive.messaging.Channel;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Update {@link OfferingEntity}s from product service responses. */
 @ApplicationScoped
@@ -71,7 +71,7 @@ public class OfferingSyncService {
   private final Timer syncTimer;
   private final Timer enqueueAllTimer;
   private final MutinyEmitter<OfferingSyncTask> offeringSyncTaskEmitter;
-  private final ObjectMapper objectMapper;
+  private final JsonMapper objectMapper;
   private final OfferingProductTagLookupService offeringProductTagLookupService;
   private final TransactionSynchronizationRegistry txRegistry;
 
@@ -84,7 +84,7 @@ public class OfferingSyncService {
       CapacityReconciliationService capacityReconciliationService,
       MeterRegistry meterRegistry,
       @Channel(Channels.OFFERING_SYNC) MutinyEmitter<OfferingSyncTask> offeringSyncTaskEmitter,
-      ObjectMapper objectMapper,
+      JsonMapper objectMapper,
       OfferingProductTagLookupService offeringProductTagLookupService,
       TransactionSynchronizationRegistry txRegistry) {
     this.offeringRepository = offeringRepository;
