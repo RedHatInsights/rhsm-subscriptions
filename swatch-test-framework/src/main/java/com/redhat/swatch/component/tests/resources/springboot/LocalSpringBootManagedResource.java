@@ -26,15 +26,17 @@ import static com.redhat.swatch.component.tests.utils.SwatchUtils.SERVER_PORT_PR
 import com.redhat.swatch.component.tests.configuration.springboot.SpringBootServiceConfiguration;
 import com.redhat.swatch.component.tests.configuration.springboot.SpringBootServiceConfigurationBuilder;
 import com.redhat.swatch.component.tests.core.ServiceContext;
-import com.redhat.swatch.component.tests.resources.process.DevProcessManagedResource;
+import com.redhat.swatch.component.tests.resources.process.LocalAttachableDevProcessManagedResource;
+import com.redhat.swatch.component.tests.utils.JsonUtils;
 import com.redhat.swatch.component.tests.utils.SocketUtils;
+import java.net.http.HttpResponse;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-public class LocalSpringBootManagedResource extends DevProcessManagedResource {
+public class LocalSpringBootManagedResource extends LocalAttachableDevProcessManagedResource {
 
   private static final List<String> ERRORS =
       Arrays.asList(
@@ -46,12 +48,12 @@ public class LocalSpringBootManagedResource extends DevProcessManagedResource {
 
   private static final String MANAGEMENT_PORT_PROPERTY = "management.server.port";
   private static final String SPRING_PROFILES_ACTIVE_PROPERTY = "spring.profiles.active";
-
   private static final String SERVICE_ARGUMENTS = "spring-boot.run.arguments";
   private static final String JVM_ARGUMENTS = "spring-boot.run.jvmArguments";
 
   protected Map<String, String> propertiesToOverwrite = new HashMap<>();
 
+  private SpringBootServiceConfiguration serviceConfiguration;
   private int assignedHttpPort;
   private Integer assignedDebugPort;
   private Map<Integer, Integer> assignedCustomPorts;
@@ -61,7 +63,7 @@ public class LocalSpringBootManagedResource extends DevProcessManagedResource {
   }
 
   @Override
-  public int getMappedPort(int port) {
+  protected int getManagedPort(int port) {
     return Optional.ofNullable(assignedCustomPorts.get(port)).orElse(assignedHttpPort);
   }
 
@@ -84,13 +86,50 @@ public class LocalSpringBootManagedResource extends DevProcessManagedResource {
     super.init(context);
     context.loadCustomConfiguration(
         SpringBootServiceConfiguration.class, new SpringBootServiceConfigurationBuilder());
-    assignPorts();
-    configureSpringProfiles();
+    serviceConfiguration = context.getConfigurationAs(SpringBootServiceConfiguration.class);
+
+    boolean attached =
+        configureTarget(
+            serviceConfiguration.getTarget(),
+            serviceConfiguration.getBaseUrl(),
+            serviceConfiguration.getManagementUrl(),
+            "springboot");
+    if (!attached) {
+      assignPorts();
+      configureSpringProfiles();
+    }
+  }
+
+  @Override
+  protected void validateAttachedService() {
+    requireSuccess(get("/health", true, false), "Existing service health check");
+
+    String expectedArtifact = serviceConfiguration.getExpectedArtifact();
+    String expectedVersion = serviceConfiguration.getExpectedVersion();
+    if (isBlank(expectedArtifact) && isBlank(expectedVersion)) {
+      return;
+    }
+
+    String versionPath = serviceConfiguration.getVersionPath();
+    if (versionPath == null || !versionPath.startsWith("/")) {
+      throw new IllegalArgumentException(
+          "springboot.version-path must be absolute when build identity is configured");
+    }
+
+    HttpResponse<String> response =
+        requireSuccess(get(versionPath, false, false), "Existing service version check");
+    try {
+      var build = JsonUtils.getObjectMapper().readTree(response.body()).path("build");
+      validateBuildValue("artifact", expectedArtifact, build.path("artifact").asText());
+      validateBuildValue("version", expectedVersion, build.path("version").asText());
+    } catch (java.io.IOException exception) {
+      throw new LocalServiceProbeException(
+          "Could not parse existing service version response", exception);
+    }
   }
 
   @Override
   protected void configureCommand(List<String> command) {
-    // first, add the JVM arguments to debug if enabled
     if (context.isDebug()) {
       assignedDebugPort = SocketUtils.findAvailablePort(context.getOwner());
       addArguments(
@@ -105,10 +144,21 @@ public class LocalSpringBootManagedResource extends DevProcessManagedResource {
         .forEach(command::add);
   }
 
+  private static boolean isBlank(String value) {
+    return value == null || value.isBlank();
+  }
+
+  private static void validateBuildValue(String field, String expected, String actual) {
+    if (!isBlank(expected) && !expected.equals(actual)) {
+      throw new LocalServiceProbeException(
+          "Expected service " + field + " " + expected + " but found " + actual);
+    }
+  }
+
   private void assignPorts() {
     assignedHttpPort = getOrAssignPortByProperty(SERVER_PORT_PROPERTY);
     addArguments(SERVICE_ARGUMENTS, "--" + SERVER_PORT_PROPERTY + "=" + assignedHttpPort);
-    this.assignedCustomPorts = assignCustomPorts();
+    assignedCustomPorts = assignCustomPorts();
   }
 
   protected Map<Integer, Integer> assignCustomPorts() {
@@ -129,7 +179,6 @@ public class LocalSpringBootManagedResource extends DevProcessManagedResource {
     if (previous != null) {
       argument = previous + " " + argument;
     }
-
     propertiesToOverwrite.put(property, argument);
   }
 }
