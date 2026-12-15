@@ -32,7 +32,9 @@ import com.redhat.swatch.hbi.events.repository.HbiEventOutbox;
 import com.redhat.swatch.hbi.events.repository.HbiEventOutboxRepository;
 import com.redhat.swatch.hbi.events.test.helpers.HbiEventOutboxTestHelper;
 import io.getunleash.Unleash;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
+import io.quarkus.test.TestTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
@@ -57,6 +59,7 @@ import org.junit.jupiter.api.Test;
 
 @QuarkusTest
 @TestProfile(HbiEventOutboxServiceTest.DisableHbiInputProfile.class)
+@TestTransaction
 class HbiEventOutboxServiceTest {
 
   private static final String ORG_ID = "org123";
@@ -75,11 +78,14 @@ class HbiEventOutboxServiceTest {
   private InMemorySink<Event> swatchEventsOut;
 
   @BeforeEach
-  @Transactional
   void clean() {
     swatchEventsOut = connector.sink(Channels.SWATCH_EVENTS_OUT);
     swatchEventsOut.clear();
-    repository.deleteAll();
+    QuarkusTransaction.requiringNew()
+        .run(() -> {
+          repository.deleteAll();
+          repository.flush();
+        });
     when(unleash.isEnabled(FeatureFlags.EMIT_EVENTS)).thenReturn(true);
     when(unleash.isEnabled(FeatureFlags.ENABLE_EVENT_THROTTLING)).thenReturn(false);
     // Reset batch size to default to avoid test-order dependencies
