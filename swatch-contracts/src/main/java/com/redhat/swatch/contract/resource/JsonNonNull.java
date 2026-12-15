@@ -29,7 +29,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class JsonNonNull implements JsonMapperBuilderCustomizer {
   @Override
   public void customize(JsonMapper.Builder builder) {
-    builder.changeDefaultPropertyInclusion(
-        inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL));
+    builder.changeDefaultPropertyInclusion(inclusion ->
+        inclusion
+            .withValueInclusion(JsonInclude.Include.NON_NULL)
+            .withContentInclusion(JsonInclude.Include.NON_NULL));
   }
 }
