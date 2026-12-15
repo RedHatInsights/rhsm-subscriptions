@@ -22,6 +22,7 @@ package com.redhat.swatch.kessel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,27 +30,49 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.nimbusds.jose.util.Pair;
 import io.grpc.ConnectivityState;
 import io.grpc.ManagedChannel;
+import io.grpc.Metadata;
+import io.grpc.Server;
+import io.grpc.ServerBuilder;
+import io.grpc.ServerCall;
+import io.grpc.ServerCallHandler;
+import io.grpc.ServerInterceptor;
+import io.grpc.ServerInterceptors;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import io.grpc.stub.StreamObserver;
+import java.io.File;
 import java.lang.reflect.Field;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedConstruction;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.project_kessel.api.auth.OAuth2ClientCredentials;
+import org.project_kessel.api.auth.RefreshTokenResponse;
 import org.project_kessel.api.inventory.v1beta2.Allowed;
 import org.project_kessel.api.inventory.v1beta2.CheckRequest;
 import org.project_kessel.api.inventory.v1beta2.CheckResponse;
+import org.project_kessel.api.inventory.v1beta2.ClientBuilder;
+import org.project_kessel.api.inventory.v1beta2.KesselInventoryServiceGrpc;
 import org.project_kessel.api.inventory.v1beta2.KesselInventoryServiceGrpc.KesselInventoryServiceBlockingStub;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,8 +80,9 @@ class KesselAuthorizationClientTest {
 
   private static final String ORG_ID = "org123";
   private static final String ENDPOINT = "localhost:9000";
-  private static final boolean INSECURE = true;
   private static final long TIMEOUT_MS = 5000;
+  private static final Metadata.Key<String> AUTHORIZATION_HEADER =
+      Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER);
 
   KesselAuthorizationClient client;
 
@@ -124,6 +148,145 @@ class KesselAuthorizationClientTest {
   void checkAccessReturnsFalseWhenStubIsNull() {
     var uninitializedClient = newClient(orgId -> "default");
     assertFalse(uninitializedClient.checkAccess("user123", "subscriptions:reports:read", ORG_ID));
+  }
+
+  @Test
+  void authenticatedClientUsesTlsOAuthConfiguration() {
+    var oauth2Credentials = mock(OAuth2ClientCredentials.class);
+    try (MockedConstruction<ClientBuilder> builders =
+        mockConstruction(
+            ClientBuilder.class,
+            (builder, context) -> {
+              when(builder.oauth2ClientAuthenticated(oauth2Credentials, null)).thenReturn(builder);
+              when(builder.build()).thenReturn(Pair.of(stub, channel));
+            })) {
+      var authenticatedClient =
+          new KesselAuthorizationClient(
+              kesselConfig(true),
+              orgId -> "default",
+              KesselMetricsRecorder.NOOP,
+              oauth2Credentials);
+
+      authenticatedClient.init();
+
+      assertNotNull(authenticatedClient.getClient());
+      var builder = builders.constructed().getFirst();
+      verify(builder).oauth2ClientAuthenticated(oauth2Credentials, null);
+      verify(builder).build();
+      authenticatedClient.shutdown();
+    }
+  }
+
+  @Test
+  void authenticatedClientTrustsConfiguredCaAndSendsBearerToken() throws Exception {
+    var authorizationHeader = new AtomicReference<String>();
+    ServerInterceptor captureAuthorization =
+        new ServerInterceptor() {
+          @Override
+          public <RequestT, ResponseT> ServerCall.Listener<RequestT> interceptCall(
+              ServerCall<RequestT, ResponseT> call,
+              Metadata headers,
+              ServerCallHandler<RequestT, ResponseT> next) {
+            authorizationHeader.set(headers.get(AUTHORIZATION_HEADER));
+            return next.startCall(call, headers);
+          }
+        };
+    Server server =
+        ServerBuilder.forPort(0)
+            .useTransportSecurity(tlsResource("server.crt"), tlsResource("server.key"))
+            .addService(ServerInterceptors.intercept(new TestKesselService(), captureAuthorization))
+            .build()
+            .start();
+    var oauth2Credentials = mock(OAuth2ClientCredentials.class);
+    when(oauth2Credentials.getToken())
+        .thenReturn(new RefreshTokenResponse("test-token", LocalDateTime.now().plusHours(1)));
+    var config =
+        KesselClientConfig.builder()
+            .name("kessel")
+            .uri("localhost:" + server.getPort())
+            .authenticated(true)
+            .readTimeout(Duration.ofMillis(TIMEOUT_MS))
+            .trustStorePath(tlsResource("test-ca.jks").getPath())
+            .trustStorePassword("password".toCharArray())
+            .trustStoreType("JKS")
+            .timeoutMs(TIMEOUT_MS)
+            .build();
+    var authenticatedClient =
+        new KesselAuthorizationClient(
+            config, orgId -> "default", KesselMetricsRecorder.NOOP, oauth2Credentials);
+
+    try {
+      authenticatedClient.init();
+
+      assertTrue(authenticatedClient.checkAccess("user123", "subscriptions:reports:read", ORG_ID));
+      assertEquals("Bearer test-token", authorizationHeader.get());
+    } finally {
+      authenticatedClient.shutdown();
+      server.shutdownNow();
+      server.awaitTermination(5, TimeUnit.SECONDS);
+    }
+  }
+
+  @Test
+  void authenticatedClientUsesOAuth2TlsTransport() {
+    var oauth2Credentials = mock(OAuth2ClientCredentials.class);
+    try (MockedConstruction<ClientBuilder> builders =
+        mockConstruction(
+            ClientBuilder.class,
+            (builder, context) -> {
+              when(builder.oauth2ClientAuthenticated(oauth2Credentials, null)).thenReturn(builder);
+              when(builder.build()).thenReturn(Pair.of(stub, channel));
+            })) {
+      var authenticatedClient =
+          new KesselAuthorizationClient(
+              kesselConfig(true),
+              orgId -> "default",
+              KesselMetricsRecorder.NOOP,
+              oauth2Credentials);
+
+      authenticatedClient.init();
+
+      var builder = builders.constructed().getFirst();
+      verify(builder).oauth2ClientAuthenticated(oauth2Credentials, null);
+      verify(builder, never()).insecure();
+      verify(builder).build();
+      authenticatedClient.shutdown();
+    }
+  }
+
+  @Test
+  void unauthenticatedClientUsesPlaintextTransport() {
+    try (MockedConstruction<ClientBuilder> builders =
+        mockConstruction(
+            ClientBuilder.class,
+            (builder, context) -> {
+              when(builder.insecure()).thenReturn(builder);
+              when(builder.build()).thenReturn(Pair.of(stub, channel));
+            })) {
+      var unauthenticatedClient =
+          new KesselAuthorizationClient(
+              kesselConfig(false), orgId -> "default", KesselMetricsRecorder.NOOP, null);
+
+      unauthenticatedClient.init();
+
+      var builder = builders.constructed().getFirst();
+      verify(builder).insecure();
+      verify(builder, never()).oauth2ClientAuthenticated(any());
+      verify(builder).build();
+      unauthenticatedClient.shutdown();
+    }
+  }
+
+  @Test
+  void authenticatedClientWithoutCredentialsFailsClosed() {
+    var config = kesselConfig(true);
+    var authenticatedClient =
+        new KesselAuthorizationClient(config, orgId -> "default", KesselMetricsRecorder.NOOP, null);
+
+    authenticatedClient.init();
+
+    assertFalse(authenticatedClient.checkAccess("user123", "subscriptions:reports:read", ORG_ID));
+    authenticatedClient.shutdown();
   }
 
   @Test
@@ -378,14 +541,39 @@ class KesselAuthorizationClientTest {
   }
 
   private static KesselClientConfig kesselConfig() {
+    return kesselConfig(false);
+  }
+
+  private static KesselClientConfig kesselConfig(boolean authenticated) {
     return KesselClientConfig.builder()
         .name("kessel")
         .uri(ENDPOINT)
-        .authenticated(false)
+        .authenticated(authenticated)
         .readTimeout(Duration.ofMillis(TIMEOUT_MS))
-        .insecure(INSECURE)
         .timeoutMs(TIMEOUT_MS)
         .build();
+  }
+
+  private static final class TestKesselService
+      extends KesselInventoryServiceGrpc.KesselInventoryServiceImplBase {
+
+    @Override
+    public void check(CheckRequest request, StreamObserver<CheckResponse> responseObserver) {
+      responseObserver.onNext(CheckResponse.newBuilder().setAllowed(Allowed.ALLOWED_TRUE).build());
+      responseObserver.onCompleted();
+    }
+  }
+
+  private static File tlsResource(String fileName) throws Exception {
+    URL resource = KesselAuthorizationClientTest.class.getResource("/tls/" + fileName);
+    if (resource == null) {
+      throw new IllegalStateException("Missing TLS test resource: " + fileName);
+    }
+    try {
+      return Path.of(resource.toURI()).toFile();
+    } catch (URISyntaxException e) {
+      throw new IllegalStateException("Invalid TLS test resource URI: " + fileName, e);
+    }
   }
 
   private static void setChannel(KesselAuthorizationClient targetClient, ManagedChannel ch)

@@ -1,7 +1,7 @@
 # See https://goessner.net/articles/JsonPath/ for JSON Path syntax
 
 RHSM_CONTRACTS_URL: ${clowder.endpoints.swatch-contracts-service.url:http://localhost:8011}
-KESSEL_ENDPOINT: ${clowder.endpoints.kessel-inventory-api.hostname:localhost}:9000
+KESSEL_ENDPOINT: ${clowder.dependencyEndpoints.v2.kessel-inventory.api.uri:${clowder.endpoints.kessel-inventory-api.hostname:localhost}:${SWATCH_KESSEL_GRPC_PORT:9000}}
 RHSM_RBAC_URL: ${clowder.dependencyEndpoints.v2.rbac.service.uri:${clowder.endpoints.rbac-service.url:http://localhost:8819}}
 
 rhsm-subscriptions:
@@ -17,7 +17,11 @@ rhsm-subscriptions:
     connection-ttl: ${RHSM_RBAC_CONNECTION_TTL:5m}
   kessel:
     endpoint: ${KESSEL_ENDPOINT}
-    insecure: ${KESSEL_INSECURE:true}
+    authenticated: ${clowder.dependencyEndpoints.v2.kessel-inventory.api.authenticated:false}
+    grpc-port: ${SWATCH_KESSEL_GRPC_PORT:9000}
+    truststore: ${clowder.dependencyEndpoints.v2.kessel-inventory.api.trust-store-path:${clowder.endpoints.kessel-inventory-api.trust-store-path:}}
+    truststore-password: ${clowder.dependencyEndpoints.v2.kessel-inventory.api.trust-store-password:${clowder.endpoints.kessel-inventory-api.trust-store-password:}}
+    truststore-type: ${clowder.dependencyEndpoints.v2.kessel-inventory.api.trust-store-type:${clowder.endpoints.kessel-inventory-api.trust-store-type:}}
     timeout-ms: ${KESSEL_TIMEOUT_MS:5000}
   contracts:
     client:
