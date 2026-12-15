@@ -38,6 +38,11 @@
                 <java8>true</java8>
                 <serializationLibrary>jackson</serializationLibrary>
               </configOptions>
+              <globalProperties>
+                <models/>
+                <apis/>
+                <supportingFiles>ApiException.java,ApiExceptionMapper.java</supportingFiles>
+              </globalProperties>
               <additionalProperties>
                 <!--
                 see https://github.com/OpenAPITools/openapi-generator/pull/4713#issuecomment-633906581
