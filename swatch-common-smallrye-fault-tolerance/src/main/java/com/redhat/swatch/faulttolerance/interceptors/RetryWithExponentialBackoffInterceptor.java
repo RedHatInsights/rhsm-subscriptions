@@ -32,6 +32,8 @@ import jakarta.interceptor.InvocationContext;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -51,6 +53,12 @@ public class RetryWithExponentialBackoffInterceptor {
   private static final String PROPERTY_END = "}";
   private static final String PROPERTY_DEFAULT = ":";
 
+  /**
+   * SmallRye Fault Tolerance applies this default when the retry builder is not given a max retries
+   * value; resolving it here keeps the failure logs in sync with the actual policy.
+   */
+  private static final int DEFAULT_MAX_RETRIES = 3;
+
   private final Config config;
 
   public RetryWithExponentialBackoffInterceptor(Config config) {
@@ -67,8 +75,10 @@ public class RetryWithExponentialBackoffInterceptor {
 
     var binding = interceptionContext.get();
     var retry = FaultTolerance.create().withRetry();
-    Optional<Integer> maxRetries = getOptionalValue(binding.maxRetries(), Integer.class);
-    maxRetries.ifPresent(retry::maxRetries);
+    // Resolve the effective retry count once so the policy and the failure logs agree.
+    int effectiveMaxRetries =
+        getOptionalValue(binding.maxRetries(), Integer.class).orElse(DEFAULT_MAX_RETRIES);
+    retry.maxRetries(effectiveMaxRetries);
     var duration = getOptionalValue(binding.delay(), Duration.class);
     if (duration.isPresent()) {
       retry.delay(duration.get().toMillis(), ChronoUnit.MILLIS);
@@ -94,8 +104,7 @@ public class RetryWithExponentialBackoffInterceptor {
           try {
             return context.proceed();
           } catch (Exception e) {
-            logFailedAttempt(
-                method, attempts.incrementAndGet(), maxRetries.orElse(null), binding, e);
+            logFailedAttempt(method, attempts.incrementAndGet(), effectiveMaxRetries, binding, e);
             throw e;
           }
         });
@@ -104,47 +113,54 @@ public class RetryWithExponentialBackoffInterceptor {
   /**
    * Records each failed invocation attempt so that retried failures (e.g. database deadlocks)
    * remain visible in the logs instead of being silently absorbed by the retry mechanism.
+   *
+   * @param maxRetries the effective retry limit for the invocation, already including the default
+   *     of {@link #DEFAULT_MAX_RETRIES} when none is configured; a negative value means unlimited
    */
-  private void logFailedAttempt(
+  void logFailedAttempt(
       String method,
       int attempt,
-      Integer maxRetries,
+      int maxRetries,
       RetryWithExponentialBackoff binding,
       Exception e) {
+    // Only the exception message is logged to keep the retry warnings concise; a null message
+    // (e.g. from a bare NPE) falls back to the exception class name so the reason is never blank.
+    String reason = e.getMessage() != null ? e.getMessage() : e.getClass().getName();
     if (!isRetryable(e, binding)) {
       logger.error(
           "Invocation of {} failed on attempt {}; the exception is not retryable and will not"
-              + " be retried",
-          method,
-          attempt);
-      return;
-    }
-    if (maxRetries != null && maxRetries >= 0 && attempt > maxRetries) {
-      logger.error(
-          "Invocation of {} failed on attempt {}; all {} configured retries have been exhausted",
+              + " be retried; failure: {}",
           method,
           attempt,
-          maxRetries);
+          reason);
       return;
     }
-    if (maxRetries == null) {
-      logger.warn(
-          "Invocation of {} failed on attempt {}; the invocation is eligible for another retry",
+    if (maxRetries >= 0 && attempt > maxRetries) {
+      logger.error(
+          "Invocation of {} failed on attempt {}; all {} configured retries have been exhausted;"
+              + " failure: {}",
           method,
-          attempt);
-    } else if (maxRetries < 0) {
+          attempt,
+          maxRetries,
+          reason);
+      return;
+    }
+    if (maxRetries < 0) {
       logger.warn(
           "Invocation of {} failed on attempt {}; the invocation is eligible for another retry"
-              + " (retry count is not limited, but the retry duration limit still applies)",
+              + " (retry count is not limited, but the retry duration limit still applies);"
+              + " failure: {}",
           method,
-          attempt);
+          attempt,
+          reason);
     } else {
       logger.warn(
           "Invocation of {} failed on attempt {}; the invocation is eligible for another retry"
-              + " (up to {} retries)",
+              + " (up to {} retries); failure: {}",
           method,
           attempt,
-          maxRetries);
+          maxRetries,
+          reason);
     }
   }
 
@@ -153,9 +169,18 @@ public class RetryWithExponentialBackoffInterceptor {
     if (retryOn == null) {
       return true;
     }
-    for (Class<? extends Throwable> retryOnType : retryOn) {
-      if (retryOnType.isAssignableFrom(t.getClass())) {
-        return true;
+    // Match SmallRye Fault Tolerance, which considers the exception and its entire cause chain
+    // when deciding whether a failure is retryable (e.g. a PersistenceException wrapping a
+    // deadlock exception). The seen-set guards against cycles in the cause chain, mirroring
+    // SmallRye's identity-based protection.
+    Set<Throwable> alreadySeen = Collections.newSetFromMap(new IdentityHashMap<>());
+    for (Throwable current = t;
+        current != null && alreadySeen.add(current);
+        current = current.getCause()) {
+      for (Class<? extends Throwable> retryOnType : retryOn) {
+        if (retryOnType.isAssignableFrom(current.getClass())) {
+          return true;
+        }
       }
     }
     return false;
