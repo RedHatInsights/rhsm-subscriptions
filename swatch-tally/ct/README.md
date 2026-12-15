@@ -24,6 +24,37 @@ Execute tests for a specific service. For example, to run tests for `swatch-tall
 ./mvnw clean install -Pcomponent-tests -pl swatch-tally/ct -am
 ```
 
+### Prefer a Local Tally Service, Then Fall Back to a Test-Managed Service
+
+Start local dependencies, then optionally start Tally yourself using the component-test profile. Build and install Tally and its reactor dependencies first so Maven can resolve local snapshot artifacts such as rbac-client:
+
+    ./mvnw -pl swatch-tally -am install -DskipTests
+
+    SPRING_PROFILES_ACTIVE=api,worker,kafka-queue,local-ct \
+      SERVER_PORT=8080 MANAGEMENT_SERVER_PORT=9000 \
+      ./mvnw -pl swatch-tally spring-boot:run
+
+Run a component test with automatic local detection:
+
+    ./mvnw clean install -Pcomponent-tests -pl swatch-tally/ct -am \
+      -Dtest=TallyReportFiltersPaygTest \
+      -Dsurefire.failIfNoSpecifiedTests=false \
+      -Dswatch.component-tests.services.service.springboot.target=auto
+
+The framework polls `http://localhost:8080` for a healthy Tally service and verifies
+that its version endpoint reports artifact `swatch-tally`. If that check succeeds,
+the test attaches to the existing process. If it fails, the framework starts its
+usual test-managed service. Override the application and management URLs with
+`-Dswatch.component-tests.services.service.springboot.base-url=...` and
+`-Dswatch.component-tests.services.service.springboot.management-url=...` when the
+local ports differ. To require a specific build SHA, set
+`-Dswatch.component-tests.services.service.springboot.expected-version=<git-sha>`.
+
+Attached mode does not start or stop the existing process or collect its logs. Use
+`target=managed` (the default) when a test needs the framework to manage service
+lifecycle or assert service logs. The configuration scope `services.service` matches
+the `service` field name used by the Tally component tests.
+
 ## Running Tests Against OpenShift (Bonfire)
 
 ### 1. Deploy Dependencies in OpenShift
