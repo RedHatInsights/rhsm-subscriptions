@@ -20,24 +20,29 @@
  */
 package com.redhat.swatch.contract.product.umb;
 
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.annotation.JsonNaming;
-import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlText;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.annotation.JsonNaming;
+import tools.jackson.dataformat.xml.annotation.JacksonXmlText;
 
 @Data
-@Builder
 @NoArgsConstructor
-@AllArgsConstructor
 @JsonNaming(PropertyNamingStrategies.KebabCaseStrategy.class)
 public class Reference {
   private String system;
   private String entityName;
   private String qualifier;
   @JacksonXmlText private String value;
+
+  @Builder
+  Reference(String system, String entityName, String qualifier, String value) {
+    this.system = system;
+    this.entityName = entityName;
+    this.qualifier = qualifier;
+    this.value = value;
+  }
 
   public String getSystem() {
     if (system == null) {

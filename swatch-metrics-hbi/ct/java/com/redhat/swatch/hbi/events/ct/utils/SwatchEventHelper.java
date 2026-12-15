@@ -33,7 +33,6 @@ import com.redhat.swatch.hbi.events.normalization.facts.SystemProfileFacts;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -483,8 +482,8 @@ public class SwatchEventHelper {
   public static boolean eventsMatch(Event expected, Event actual) {
     try {
       JsonMapper mapper = JsonUtils.getObjectMapper();
-      ObjectNode expectedNode = mapper.valueToTree(expected).deepCopy();
-      ObjectNode actualNode = mapper.valueToTree(actual).deepCopy();
+      ObjectNode expectedNode = mapper.valueToTree(expected).asObject().deepCopy();
+      ObjectNode actualNode = mapper.valueToTree(actual).asObject().deepCopy();
 
       normalizeSwatchEventNode(expectedNode);
       normalizeSwatchEventNode(actualNode);
@@ -504,11 +503,10 @@ public class SwatchEventHelper {
 
     // Remove null-valued fields
     List<String> toRemove = new ArrayList<>();
-    for (Iterator<String> it = node.fieldNames(); it.hasNext(); ) {
-      String f = it.next();
-      JsonNode v = node.get(f);
-      if (v == null || v.isNull()) {
-        toRemove.add(f);
+    for (String field : node.propertyNames()) {
+      JsonNode value = node.get(field);
+      if (value == null || value.isNull()) {
+        toRemove.add(field);
       }
     }
     node.remove(toRemove);
