@@ -64,9 +64,7 @@ public class MeasurementNormalizer {
             facts,
             host.getSystemProfileFacts(),
             skipRhsmFacts ? Optional.empty() : host.getRhsmFacts(),
-            productTags,
-            facts.isHypervisor(),
-            facts.isUnmappedGuest());
+            productTags);
     // Inclusion applies to the whole host. Filtering the pruned tags prevents an included
     // product from being counted separately for a metric its parent does not support.
     List<NormalizedMeasurement> measurements = new ArrayList<>();
@@ -95,13 +93,10 @@ public class MeasurementNormalizer {
       NormalizedFacts facts,
       SystemProfileFacts systemProfileFacts,
       Optional<RhsmFacts> rhsmFacts,
-      Set<String> productTags,
-      boolean isHypervisor,
-      boolean isUnmappedGuest) {
+      Set<String> productTags) {
     NormalizedMetricValues values = new NormalizedMetricValues();
     values.setCores(normalizeCores(systemProfileFacts, productTags));
-    values.setSockets(
-        normalizeSockets(facts, systemProfileFacts, productTags, isHypervisor, isUnmappedGuest));
+    values.setSockets(normalizeSockets(facts, systemProfileFacts, productTags));
 
     normalizeUnits(facts, systemProfileFacts, rhsmFacts, values);
     return values;
@@ -118,18 +113,10 @@ public class MeasurementNormalizer {
   private Integer normalizeSockets(
       NormalizedFacts normalizedFacts,
       SystemProfileFacts systemProfileFacts,
-      Set<String> productTags,
-      boolean isHypervisor,
-      boolean isUnmappedGuest) {
+      Set<String> productTags) {
     Integer applicableSockets = getSystemProfileSockets(systemProfileFacts);
     applicableSockets =
-        normalizeSocketCount(
-            applicableSockets,
-            normalizedFacts,
-            systemProfileFacts,
-            productTags,
-            isHypervisor,
-            isUnmappedGuest);
+        normalizeSocketCount(applicableSockets, normalizedFacts, systemProfileFacts, productTags);
     if (Boolean.TRUE.equals(systemProfileFacts.getIsMarketplace())) {
       applicableSockets = 0;
     }
@@ -164,12 +151,10 @@ public class MeasurementNormalizer {
       Integer currentCalculatedSockets,
       NormalizedFacts normalizedFacts,
       SystemProfileFacts systemProfileFacts,
-      Set<String> productTags,
-      boolean isHypervisor,
-      boolean isUnmappedGuest) {
+      Set<String> productTags) {
 
     // modulo-2 rounding only applied to physical or hypervisors
-    if (!normalizedFacts.isVirtual() || isHypervisor) {
+    if (!normalizedFacts.isVirtual() || normalizedFacts.isHypervisor()) {
       if (currentCalculatedSockets != null && (currentCalculatedSockets % 2) == 1) {
         return currentCalculatedSockets + 1;
       }
@@ -179,7 +164,8 @@ public class MeasurementNormalizer {
         return Boolean.TRUE.equals(systemProfileFacts.getIsMarketplace()) ? 0 : 1;
       }
 
-      boolean guestWithUnknownHypervisor = normalizedFacts.isVirtual() && isUnmappedGuest;
+      boolean guestWithUnknownHypervisor =
+          normalizedFacts.isVirtual() && normalizedFacts.isUnmappedGuest();
       // Unmapped virtual rhel guests only account for a single socket
       if (guestWithUnknownHypervisor
           && productTags.stream().anyMatch(prod -> startsWithIgnoreCase(prod, "RHEL"))) {

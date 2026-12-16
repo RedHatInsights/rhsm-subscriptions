@@ -225,7 +225,7 @@ public class HostEventHandlerService {
             .map(measurement ->
                 new Measurement()
                     .withMetricId(measurement.metricId())
-                    .withValue(Double.valueOf(measurement.value()))
+                    .withValue((double) measurement.value())
                     .withProductTag(measurement.productTag()))
             .toList();
 
