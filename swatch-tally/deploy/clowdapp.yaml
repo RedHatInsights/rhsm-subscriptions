@@ -271,6 +271,9 @@ parameters:
     value: datadog
   - name: OTEL_TRACES_DATADOG_TOKEN_SECRET_KEY
     value: token
+  - name: SWATCH_KESSEL_GRPC_PORT
+    description: Kessel gRPC port
+    value: '9000'
 #    Environment provides this
   - name: KESSEL_AUTH_OIDC_ISSUER
 
@@ -527,6 +530,8 @@ objects:
               value: ${JAVA_DEBUG}
             - name: USER_OPTS_APPEND
               value: ${USER_OPTS_APPEND}
+            - name: SWATCH_KESSEL_GRPC_PORT
+              value: ${SWATCH_KESSEL_GRPC_PORT}
             - name: KESSEL_AUTH_OIDC_ISSUER
               value: ${KESSEL_AUTH_OIDC_ISSUER}
             - name: KESSEL_AUTH_CLIENT_ID

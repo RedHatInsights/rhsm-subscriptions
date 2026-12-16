@@ -28,12 +28,22 @@ import org.junit.jupiter.api.Test;
 class KesselPropertiesTest {
 
   @Test
-  void resolvedEndpointUsesV2UriHostAndConfiguredGrpcPort() {
+  void resolvedEndpointUsesConfiguredGrpcPortWhenUnauthenticated() {
     var properties = new KesselProperties();
     properties.setEndpoint("https://kessel-v2.example:443");
     properties.setGrpcPort(9001);
 
     assertEquals("kessel-v2.example:9001", properties.resolvedEndpoint());
+  }
+
+  @Test
+  void resolvedEndpointUsesClowderUriPortWhenAuthenticated() {
+    var properties = new KesselProperties();
+    properties.setEndpoint("https://kessel-v2.example:443");
+    properties.setAuthenticated(true);
+    properties.setGrpcPort(9000);
+
+    assertEquals("kessel-v2.example:443", properties.resolvedEndpoint());
   }
 
   @Test
