@@ -24,8 +24,8 @@ This framework provides a unified testing approach that allows the same test cod
 - **Maven Integration**: Seamless integration with Maven build profiles for different execution modes
 - **Testing Best Practices**: Built-in support for testing good practices including:
     - **Random Port Assignment**: Services automatically use random available ports when running locally, preventing port conflicts between parallel test executions
-    - **Test Isolation**: Each test gets its own isolated environment with separate service instances
-    - **Resource Cleanup**: Automatic cleanup of containers, ports, and temporary resources after test completion
+    - **Suite-Scoped Services**: Static services are initialized once and reused across test classes in the suite
+    - **Resource Cleanup**: Managed resources are cleaned up when the suite store closes; attached local processes remain running
     - **Deterministic Testing**: Framework ensures consistent test behavior across different environments and runs
     - **Parallel Execution Safety**: Tests can run in parallel without interfering with each other through proper resource isolation
     - **Fail-Fast Mechanisms**: Quick detection and reporting of service startup failures to reduce debugging time
@@ -74,6 +74,32 @@ public class MyOpenShiftTest {
 ```bash
 ./mvnw clean install -Pcomponent-tests -Dswatch.component-tests.global.target=openshift
 ```
+
+### Running Tests Against a Local Development Service
+
+By default, the framework starts a test-managed service. Spring Boot and Quarkus
+services can instead use `target=auto` to check a local development instance first
+and fall back to the managed service if the health or identity check fails. The
+existing `target=managed` behavior remains the default. Use `target=existing` to
+require a local service and fail when it cannot be verified.
+
+Configure the target using the Java service field name in the component-test base
+class. For example, a field named `service` uses one of these properties:
+
+```text
+swatch.component-tests.services.service.springboot.target=auto
+swatch.component-tests.services.service.quarkus.target=auto
+```
+
+Configure `base-url` and `management-url` when the local ports differ from service
+defaults. Spring Boot identity checks use the configured version endpoint and
+expected artifact. Quarkus identity checks use the configured OpenAPI path and
+expected title. See the service's `ct/README.md` for endpoint settings and run
+commands.
+
+Attached mode does not start or stop the developer's process and cannot collect its
+logs. Tests that assert service logs should use the default `managed` target. The
+local attach mode does not change the OpenShift target or its lifecycle.
 
 ### Test reporting
 
@@ -245,12 +271,18 @@ The Component Testing Framework is built around several core architectural compo
 ### Core Components
 
 #### Services
-Services represent the core business logic components being tested. The framework provides several service types:
+Services represent the application under test and its dependencies. The framework
+provides several service types. `ComponentTestExtension` stores each registered
+service context in a suite-scoped `ServicesStore`, keyed by its registered service
+name (the Java field name for field-declared services). A service is added after its
+resource has started or attached successfully;
+subsequent test classes in the same suite reuse that entry.
 
 **SwatchService**: Represents SWATCH application services
 - Manages Quarkus and Spring Boot applications
 - Handles service lifecycle (start, stop, configuration)
-- Provides access to service logs and properties
+- Provides access to service logs and properties when the framework manages the process
+- Can attach to a verified local development service with `target=auto` or `target=existing`
 
 **KafkaBridgeService**: Manages Kafka messaging
 - Produces and consumes Kafka messages
