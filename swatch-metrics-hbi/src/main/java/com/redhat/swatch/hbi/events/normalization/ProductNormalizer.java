@@ -38,9 +38,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import lombok.extern.slf4j.Slf4j;
 
-@Slf4j
 @ApplicationScoped
 public class ProductNormalizer {
 
@@ -104,23 +102,7 @@ public class ProductNormalizer {
       }
     }
 
-    normalizeRhelVariants(productTags);
     SubscriptionDefinition.pruneIncludedProducts(productTags);
     return productTags;
-  }
-
-  private void normalizeRhelVariants(Set<String> productTags) {
-    long variantCount =
-        productTags.stream()
-            .filter(tag -> tag.startsWith("RHEL ") && !tag.startsWith("RHEL for "))
-            .count();
-    boolean hasRhel = productTags.contains("RHEL");
-
-    if ((variantCount == 0 && hasRhel) || variantCount > 1) {
-      log.debug(
-          "RHEL with {} variants (expected 1): {}. Not adding 'RHEL Ungrouped' - not a supported product",
-          variantCount,
-          productTags);
-    }
   }
 }

@@ -22,7 +22,6 @@ package com.redhat.swatch.hbi.events.normalization;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.redhat.swatch.hbi.events.normalization.facts.QpcFacts;
@@ -303,10 +302,8 @@ class ProductNormalizerTest {
   }
 
   @Test
-  void testMultipleRhelVariantsDoNotAddRhelUngrouped() {
-    // Test with multiple RHEL role-based variants: variantCount > 1
+  void testPreservesMultipleRhelVariants() {
     // Product IDs: 71 (Workstation), 76 (Compute Node), 69 (Server)
-    // Expected: All variants kept, but "RHEL Ungrouped" NOT added
     Set<String> productIds = Set.of("69", "71", "76");
     NormalizedProducts productNormalizer =
         normalizer.normalizeProducts(
@@ -316,27 +313,8 @@ class ProductNormalizerTest {
             Optional.empty(),
             false);
 
-    Set<String> productTags = productNormalizer.productTags();
-
-    // Verify all three variants are present
-    assertTrue(
-        productTags.contains("RHEL for x86"), "RHEL for x86 should be present (from product 69)");
-    assertTrue(
-        productTags.contains("RHEL Workstation"),
-        "RHEL Workstation should be present (from product 71)");
-    assertTrue(
-        productTags.contains("RHEL Compute Node"),
-        "RHEL Compute Node should be present (from product 76)");
-
-    // Verify "RHEL Ungrouped" is NOT added (this is the key assertion)
-    assertFalse(
-        productTags.contains("RHEL Ungrouped"),
-        "RHEL Ungrouped should NOT be added even with multiple variants (variantCount=2)");
-
-    // Expected tags: 3 real variants (no "RHEL Ungrouped")
     assertEquals(
         Set.of("RHEL for x86", "RHEL Workstation", "RHEL Compute Node"),
-        productTags,
-        "Should have exactly 3 real product variants, no RHEL Ungrouped marker");
+        productNormalizer.productTags());
   }
 }
