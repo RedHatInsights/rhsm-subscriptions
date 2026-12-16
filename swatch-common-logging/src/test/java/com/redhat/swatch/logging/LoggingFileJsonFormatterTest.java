@@ -42,7 +42,7 @@ class LoggingFileJsonFormatterTest {
 
     JsonNode node = MAPPER.readTree(new LoggingFileJsonFormatter().format(record));
 
-    assertEquals(2, countFields(node));
+    assertEquals(2, node.propertyNames().size());
     assertTrue(node.has("message"));
     assertTrue(node.has("severity"));
     assertEquals("INFO", node.get("severity").asText());
@@ -63,9 +63,5 @@ class LoggingFileJsonFormatterTest {
     assertTrue(node.has("properties"));
     assertEquals("abc123", node.get("properties").get("traceId").asText());
     assertEquals("WARN", node.get("severity").asText());
-  }
-
-  private static long countFields(JsonNode node) {
-    return node.propertyNames().size();
   }
 }
