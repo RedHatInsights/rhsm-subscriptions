@@ -34,6 +34,8 @@ import com.redhat.swatch.hbi.events.test.helpers.HbiEventOutboxTestHelper;
 import io.getunleash.Unleash;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
 import io.quarkus.test.junit.mockito.InjectSpy;
 import io.smallrye.reactive.messaging.memory.InMemoryConnector;
 import io.smallrye.reactive.messaging.memory.InMemorySink;
@@ -42,6 +44,7 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.awaitility.Awaitility;
 import org.candlepin.subscriptions.json.Event;
@@ -53,6 +56,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 @QuarkusTest
+@TestProfile(HbiEventOutboxServiceTest.DisableHbiInputProfile.class)
 class HbiEventOutboxServiceTest {
 
   private static final String ORG_ID = "org123";
@@ -86,6 +90,13 @@ class HbiEventOutboxServiceTest {
   void restoreDefaults() {
     // Reset throttle count to default to avoid test-order dependencies
     config.setEventThrottleCount(10000);
+  }
+
+  public static class DisableHbiInputProfile implements QuarkusTestProfile {
+    @Override
+    public Map<String, String> getConfigOverrides() {
+      return Map.of("mp.messaging.incoming.hbi-events-in.enabled", "false");
+    }
   }
 
   @Test
