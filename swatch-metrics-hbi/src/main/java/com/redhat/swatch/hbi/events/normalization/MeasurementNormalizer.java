@@ -21,6 +21,7 @@
 package com.redhat.swatch.hbi.events.normalization;
 
 import com.redhat.swatch.common.model.HardwareMeasurementType;
+import com.redhat.swatch.configuration.registry.SubscriptionDefinition;
 import com.redhat.swatch.hbi.events.configuration.ApplicationConfiguration;
 import com.redhat.swatch.hbi.events.normalization.NormalizedHost.NormalizedMeasurement;
 import com.redhat.swatch.hbi.events.normalization.facts.RhsmFacts;
@@ -42,21 +43,18 @@ public class MeasurementNormalizer {
   private static final double THREADS_PER_CORE_DEFAULT = 2.0;
 
   private final ApplicationConfiguration appConfig;
-  private final ProductNormalizer productNormalizer;
 
-  public MeasurementNormalizer(
-      ApplicationConfiguration appConfig, ProductNormalizer productNormalizer) {
+  public MeasurementNormalizer(ApplicationConfiguration appConfig) {
     this.appConfig = appConfig;
-    this.productNormalizer = productNormalizer;
   }
 
   /**
    * Emits one entry per eligible product tag for each present metric value, including zero.
    *
-   * @param host source system profile, RHSM, Satellite, and QPC facts
+   * @param host source of system profile and RHSM facts
    * @param facts derived host metadata used to calculate values
-   * @param productTags host-wide product tags used to calculate values
-   * @param skipRhsmFacts whether to ignore stale RHSM facts for units and product eligibility
+   * @param productTags host-wide product tags remaining after included products are pruned
+   * @param skipRhsmFacts whether to ignore stale RHSM facts for units
    * @return immutable measurements with cores before sockets
    */
   public List<NormalizedMeasurement> normalize(
@@ -69,14 +67,15 @@ public class MeasurementNormalizer {
             productTags,
             facts.isHypervisor(),
             facts.isUnmappedGuest());
-    // Apply metric-specific product rules after system-purpose units select the values to emit.
+    // Inclusion applies to the whole host. Filtering the pruned tags prevents an included
+    // product from being counted separately for a metric its parent does not support.
     List<NormalizedMeasurement> measurements = new ArrayList<>();
     values
         .getCores()
-        .ifPresent(value -> addMeasurements(measurements, "Cores", value, host, skipRhsmFacts));
+        .ifPresent(value -> addMeasurements(measurements, "Cores", value, productTags));
     values
         .getSockets()
-        .ifPresent(value -> addMeasurements(measurements, "Sockets", value, host, skipRhsmFacts));
+        .ifPresent(value -> addMeasurements(measurements, "Sockets", value, productTags));
     return List.copyOf(measurements);
   }
 
@@ -84,17 +83,11 @@ public class MeasurementNormalizer {
       List<NormalizedMeasurement> measurements,
       String metricId,
       int value,
-      Host host,
-      boolean skipRhsmFacts) {
-    for (String tag :
-        productNormalizer.getProductTagsForMetric(
-            metricId,
-            host.getSystemProfileFacts(),
-            host.getRhsmFacts(),
-            host.getSatelliteFacts(),
-            host.getQpcFacts(),
-            skipRhsmFacts)) {
-      measurements.add(new NormalizedMeasurement(metricId, value, tag));
+      Set<String> hostProductTags) {
+    for (String tag : hostProductTags) {
+      if (SubscriptionDefinition.variantSupportsMetric(tag, metricId)) {
+        measurements.add(new NormalizedMeasurement(metricId, value, tag));
+      }
     }
   }
 

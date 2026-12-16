@@ -50,14 +50,12 @@ class MeasurementNormalizerTest {
 
   private ApplicationConfiguration appConfig;
   private MeasurementNormalizer measurementNormalizer;
-  private ProductNormalizer productNormalizer;
 
   @BeforeEach
   void setup() {
     appConfig = new ApplicationConfiguration();
     appConfig.setUseCpuSystemFactsForAllProducts(false);
-    productNormalizer = mock(ProductNormalizer.class);
-    measurementNormalizer = new MeasurementNormalizer(appConfig, productNormalizer);
+    measurementNormalizer = new MeasurementNormalizer(appConfig);
   }
 
   @Test
@@ -65,17 +63,23 @@ class MeasurementNormalizerTest {
     Host host = mock(Host.class);
     SystemProfileFacts profile = marketPlaceProfile(2, 2);
     when(host.getSystemProfileFacts()).thenReturn(profile);
-    when(productNormalizer.getProductTagsForMetric(
-            "Cores", profile, Optional.empty(), Optional.empty(), Optional.empty(), true))
-        .thenReturn(Set.of("RHEL"));
-    when(productNormalizer.getProductTagsForMetric(
-            "Sockets", profile, Optional.empty(), Optional.empty(), Optional.empty(), true))
-        .thenReturn(Set.of());
-
+    String tag = "RHEL for x86";
     assertEquals(
-        List.of(new NormalizedMeasurement("Cores", 0, "RHEL")),
+        List.of(new NormalizedMeasurement("Sockets", 0, tag)),
         measurementNormalizer.normalize(
-            host, hostFacts(UUID.randomUUID().toString(), true), Set.of("RHEL"), true));
+            host, hostFacts(UUID.randomUUID().toString(), true), Set.of(tag), true));
+  }
+
+  @Test
+  void doesNotRediscoverProductsExcludedFromHostTags() {
+    Host host = mock(Host.class);
+    var profile = physicalSystemProfile(2, 4, Set.of("290"));
+    when(host.getSystemProfileFacts()).thenReturn(profile);
+
+    assertTrue(
+        measurementNormalizer
+            .normalize(host, hostFacts(UUID.randomUUID().toString(), false), Set.of(), true)
+            .isEmpty());
   }
 
   static Stream<Arguments> physicalCoresProfiles() {
@@ -347,6 +351,11 @@ class MeasurementNormalizerTest {
   }
 
   private static SystemProfileFacts physicalSystemProfile(Integer sockets, Integer coresPerSocket) {
+    return physicalSystemProfile(sockets, coresPerSocket, Set.of());
+  }
+
+  private static SystemProfileFacts physicalSystemProfile(
+      Integer sockets, Integer coresPerSocket, Set<String> productIds) {
     return new SystemProfileFacts(
         "host_type",
         "hypervisor_uuid",
@@ -359,7 +368,7 @@ class MeasurementNormalizerTest {
         "arch",
         false,
         false,
-        Set.of());
+        productIds);
   }
 
   private static SystemProfileFacts virtualSystemProfile(

@@ -87,7 +87,7 @@ class FactNormalizerTest {
             config,
             hbiHostRelationshipService,
             productNormalizer,
-            new MeasurementNormalizer(config, productNormalizer));
+            new MeasurementNormalizer(config));
   }
 
   // Basic facts are facts that require no logic when deciding the value.
@@ -487,6 +487,81 @@ class FactNormalizerTest {
     HbiHost hbiHost = hbiHost();
     hbiHost.setFacts(hbiHostFacts);
     return normalizer.normalize(new Host(hbiHost)).facts();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void satelliteServerPrunesRhelFromRoleAndOptionalRhsmProducts(boolean includeRhsm) {
+    HbiHost host = physicalHostWithProduct("250");
+    var satellite = satelliteFacts();
+    satellite.getFacts().put(SatelliteFacts.ROLE_FACT, "Red Hat Enterprise Linux Server");
+    host.setFacts(includeRhsm ? List.of(satellite, freshRhsmProduct("69")) : List.of(satellite));
+
+    assertEquals(
+        List.of(new NormalizedHost.NormalizedMeasurement("Sockets", 2, "Satellite Server")),
+        normalizer.normalize(new Host(host)).measurements());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"69", "290"})
+  void emitsEachSupportedMetricOnceForProductsReportedByBothSources(String productId) {
+    HbiHost host = physicalHostWithProduct(productId);
+    host.setFacts(List.of(freshRhsmProduct(productId)));
+
+    String openShift = "OpenShift Container Platform";
+    assertEquals(
+        productId.equals("69")
+            ? List.of(new NormalizedHost.NormalizedMeasurement("Sockets", 2, "RHEL for x86"))
+            : List.of(
+                new NormalizedHost.NormalizedMeasurement("Cores", 8, openShift),
+                new NormalizedHost.NormalizedMeasurement("Sockets", 2, openShift)),
+        normalizer.normalize(new Host(host)).measurements());
+  }
+
+  private HbiHostFacts freshRhsmProduct(String id) {
+    var rhsm = rhsmHbiFacts();
+    rhsm.getFacts().put(RhsmFacts.SYNC_TIMESTAMP_FACT, clock.now().toString());
+    rhsm.getFacts().put(RhsmFacts.PRODUCT_IDS_FACT, List.of(id));
+    return rhsm;
+  }
+
+  private HbiHost physicalHostWithProduct(String id) {
+    HbiHost host = hbiHost();
+    var product = new HbiHostSystemProfile.InstalledProduct();
+    product.setId(id);
+    host.getSystemProfile().setInstalledProducts(List.of(product));
+    host.getSystemProfile().setSockets(2);
+    host.getSystemProfile().setCoresPerSocket(4);
+    return host;
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void onlyFreshSatelliteAndOpenShiftProductsSuppressIncludedRhel(boolean stale) {
+    HbiHost host = physicalHostWithProduct("69");
+    var rhsm = rhsmHbiFacts();
+    var sync = stale ? clock.now().minusMonths(1) : clock.now();
+    rhsm.getFacts().put(RhsmFacts.SYNC_TIMESTAMP_FACT, sync.toString());
+    rhsm.getFacts().put(RhsmFacts.PRODUCT_IDS_FACT, List.of("250", "290"));
+    host.setFacts(List.of(rhsm));
+
+    var measurements = normalizer.normalize(new Host(host)).measurements();
+    if (stale) {
+      assertEquals(
+          List.of(new NormalizedHost.NormalizedMeasurement("Sockets", 2, "RHEL for x86")),
+          measurements);
+      return;
+    }
+
+    String openShift = "OpenShift Container Platform";
+    assertEquals(3, measurements.size());
+    assertEquals(
+        new NormalizedHost.NormalizedMeasurement("Cores", 8, openShift), measurements.get(0));
+    assertEquals(
+        Set.of(
+            new NormalizedHost.NormalizedMeasurement("Sockets", 2, openShift),
+            new NormalizedHost.NormalizedMeasurement("Sockets", 2, "Satellite Server")),
+        Set.copyOf(measurements.subList(1, 3)));
   }
 
   @Test

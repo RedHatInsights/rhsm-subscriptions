@@ -38,7 +38,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -71,12 +70,12 @@ public class ProductNormalizer {
       Optional<QpcFacts> qpcFacts,
       boolean skipRhsmFacts) {
     ProductRuleContext context =
-        createContext(
-            APPLICABLE_METRIC_IDS,
+        new ProductRuleContext(
             systemProfileFacts,
             rhsmFacts,
             satelliteFacts,
             qpcFacts,
+            APPLICABLE_METRIC_IDS,
             skipRhsmFacts);
 
     return new NormalizedProducts(collectProductTags(context), collectProductIds(context));
@@ -108,43 +107,6 @@ public class ProductNormalizer {
     normalizeRhelVariants(productTags);
     SubscriptionDefinition.pruneIncludedProducts(productTags);
     return productTags;
-  }
-
-  /**
-   * Applies the source rules and included-product pruning for the requested metric. Uses the same
-   * source rules as {@link #normalizeProducts(SystemProfileFacts, Optional, Optional, Optional,
-   * boolean)}.
-   */
-  public Set<String> getProductTagsForMetric(
-      String metricId,
-      SystemProfileFacts systemProfileFacts,
-      Optional<RhsmFacts> rhsmFacts,
-      Optional<SatelliteFacts> satelliteFacts,
-      Optional<QpcFacts> qpcFacts,
-      boolean skipRhsmFacts) {
-    ProductRuleContext context =
-        createContext(
-            Set.of(metricId),
-            systemProfileFacts,
-            rhsmFacts,
-            satelliteFacts,
-            qpcFacts,
-            skipRhsmFacts);
-
-    return collectProductTags(context).stream()
-        .filter(tag -> SubscriptionDefinition.variantSupportsMetric(tag, metricId))
-        .collect(Collectors.toSet());
-  }
-
-  private ProductRuleContext createContext(
-      Set<String> metricIds,
-      SystemProfileFacts systemProfileFacts,
-      Optional<RhsmFacts> rhsmFacts,
-      Optional<SatelliteFacts> satelliteFacts,
-      Optional<QpcFacts> qpcFacts,
-      boolean skipRhsmFacts) {
-    return new ProductRuleContext(
-        systemProfileFacts, rhsmFacts, satelliteFacts, qpcFacts, metricIds, skipRhsmFacts);
   }
 
   private void normalizeRhelVariants(Set<String> productTags) {
