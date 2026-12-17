@@ -42,6 +42,7 @@ import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.candlepin.subscriptions.configuration.FeatureFlags;
 import org.candlepin.subscriptions.db.EventRecordRepository;
 import org.candlepin.subscriptions.db.model.EventRecord;
 import org.candlepin.subscriptions.db.model.config.OptInType;
@@ -69,6 +70,7 @@ public class EventController {
   private final EventNormalizer eventNormalizer;
   private final MeterRegistry meterRegistry;
   private final UsageEventProducer usageEventProducer;
+  private final FeatureFlags featureFlags;
 
   public EventController(
       EventRecordRepository repo,
@@ -78,7 +80,8 @@ public class EventController {
       EventConflictResolver eventConflictResolver,
       EventNormalizer eventNormalizer,
       MeterRegistry meterRegistry,
-      UsageEventProducer usageEventProducer) {
+      UsageEventProducer usageEventProducer,
+      FeatureFlags featureFlags) {
     this.repo = repo;
     this.objectMapper = objectMapper;
     this.optInController = optInController;
@@ -87,6 +90,7 @@ public class EventController {
     this.eventNormalizer = eventNormalizer;
     this.meterRegistry = meterRegistry;
     this.usageEventProducer = usageEventProducer;
+    this.featureFlags = featureFlags;
   }
 
   /**
@@ -209,9 +213,9 @@ public class EventController {
       });
     }
 
-    // Send the batch to the usage event producer in a separate transaction
-    usageEventProducer.produceUsageEvents(savedEvents);
-
+    if (featureFlags.isEnabled(FeatureFlags.ENABLE_EVENT_DRIVEN_TALLY)) {
+      usageEventProducer.produceUsageEvents(savedEvents);
+    }
     // create the ingested usage metrics for created events
     updateIngestedUsage(savedEvents);
 
