@@ -223,11 +223,10 @@ public class AwsBillableUsageAggregateConsumer {
       BillableUsageAggregateLogger.error(
           log,
           billableUsageAggregate,
-          "AWS rejected usage because the license is invalid or inactive for rhSubscriptionNumber={} awsCustomerId={} awsProductCode={} licenseArn={}",
+          "Error sending aws usage due to invalid or inactive license for rhSubscriptionNumber={} awsCustomerId={} awsProductCode={}",
           context.getRhSubscriptionNumber(),
           context.getCustomerId(),
           context.getProductCode(),
-          e.getLicenseArn(),
           e);
     } catch (Exception e) {
       emitErrorStatusOnUsage(billableUsageAggregate, BillableUsage.ErrorCode.UNKNOWN);

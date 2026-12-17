@@ -474,7 +474,7 @@ class AwsBillableUsageAggregateConsumerTest {
                 .message("Provide valid, active LicenseArns for a single product and retry.")
                 .statusCode(400)
                 .build());
-    
+
     String previousRetries = System.getProperty("AWS_SEND_RETRIES");
     System.setProperty("AWS_SEND_RETRIES", "3");
     try {
