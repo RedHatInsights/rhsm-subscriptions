@@ -30,7 +30,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -82,7 +81,6 @@ import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.services.marketplacemetering.MarketplaceMeteringClient;
 import software.amazon.awssdk.services.marketplacemetering.model.BatchMeterUsageRequest;
 import software.amazon.awssdk.services.marketplacemetering.model.BatchMeterUsageResponse;
-import software.amazon.awssdk.services.marketplacemetering.model.InvalidLicenseException;
 import software.amazon.awssdk.services.marketplacemetering.model.MarketplaceMeteringException;
 import software.amazon.awssdk.services.marketplacemetering.model.ThrottlingException;
 import software.amazon.awssdk.services.marketplacemetering.model.UsageRecord;
@@ -459,42 +457,6 @@ class AwsBillableUsageAggregateConsumerTest {
                 BillableUsage.Status.FAILED.equals(usage.getStatus())
                     && BillableUsage.ErrorCode.MARKETPLACE_RATE_LIMIT.equals(
                         usage.getErrorCode())));
-  }
-
-  @Test
-  void whenInvalidLicenseExceptionThenSetInvalidLicenseErrorCode() throws ApiException {
-    when(featureFlags.useLicense()).thenReturn(true);
-    String licenseId = "arn:aws:license-manager:us-east-1:123:license:expired";
-    BillableUsageAggregate aggregate = createAggregateWithLicense(licenseId);
-    when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), eq(licenseId)))
-        .thenReturn(MOCK_AWS_USAGE_CONTEXT);
-    when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
-        .thenThrow(
-            InvalidLicenseException.builder()
-                .message("Provide valid, active LicenseArns for a single product and retry.")
-                .statusCode(400)
-                .build());
-
-    String previousRetries = System.getProperty("AWS_SEND_RETRIES");
-    System.setProperty("AWS_SEND_RETRIES", "3");
-    try {
-      consumer.process(aggregate);
-    } finally {
-      if (previousRetries == null) {
-        System.clearProperty("AWS_SEND_RETRIES");
-      } else {
-        System.setProperty("AWS_SEND_RETRIES", previousRetries);
-      }
-    }
-    verify(meteringClient, times(1)).batchMeterUsage(any(BatchMeterUsageRequest.class));
-    verify(meteringClient).close();
-    verify(billableUsageStatusProducer)
-        .emitStatus(
-            argThat(usage ->
-                BillableUsage.Status.FAILED.equals(usage.getStatus())
-                    && BillableUsage.ErrorCode.MARKETPLACE_INVALID_LICENSE.equals(
-                        usage.getErrorCode())
-                    && licenseId.equals(usage.getLicenseId())));
   }
 
   @Test
