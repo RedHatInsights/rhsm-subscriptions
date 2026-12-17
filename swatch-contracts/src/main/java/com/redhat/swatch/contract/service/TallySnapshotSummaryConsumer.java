@@ -30,7 +30,6 @@ import com.redhat.swatch.contract.model.TallySummary;
 import com.redhat.swatch.contract.model.UtilizationSummary;
 import com.redhat.swatch.contract.repository.SubscriptionCapacityView;
 import com.redhat.swatch.contract.repository.SubscriptionCapacityViewMetric;
-import io.smallrye.mutiny.Uni;
 import io.smallrye.reactive.messaging.annotations.Blocking;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -62,10 +61,10 @@ public class TallySnapshotSummaryConsumer {
 
   @Blocking
   @Incoming(TALLY_IN)
-  public Uni<Void> process(TallySummary tallySummary) {
+  public void process(TallySummary tallySummary) {
     var capacities = capacityService.getCapacityForTallySummary(tallySummary);
     var utilizationSummaries = createUtilizationSummaries(tallySummary, capacities);
-    return utilizationProducer.send(utilizationSummaries);
+    utilizationProducer.sendAndAwait(utilizationSummaries);
   }
 
   private List<UtilizationSummary> createUtilizationSummaries(

@@ -42,8 +42,8 @@ public class UtilizationSummaryProducer {
     this.producer = producer;
   }
 
-  public Uni<Void> send(List<UtilizationSummary> utilizationSummaries) {
-    return producer.withTransaction(emitter -> {
+  public void sendAndAwait(List<UtilizationSummary> utilizationSummaries) {
+    producer.withTransactionAndAwait(emitter -> {
       utilizationSummaries.forEach(emitter::send);
       log.info("Sent {} utilization summaries", utilizationSummaries.size());
       return Uni.createFrom().voidItem();
