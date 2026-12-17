@@ -75,6 +75,12 @@ public class RetryWithExponentialBackoffInterceptor {
       retry.retryOn(List.of(binding.retryOn()));
     }
 
+    // abortOn takes precedence over retryOn, so permanent failures stop the retry loop even when
+    // they also match retryOn.
+    if (binding.abortOn() != null && binding.abortOn().length > 0) {
+      retry.abortOn(List.of(binding.abortOn()));
+    }
+
     var exponentialBackoff = retry.withExponentialBackoff();
     getOptionalValue(binding.factor(), Integer.class).ifPresent(exponentialBackoff::factor);
     getOptionalValue(binding.maxDelay(), Duration.class)
