@@ -50,6 +50,11 @@ public class KesselProperties {
       throw new IllegalArgumentException(
           "Cannot resolve Kessel gRPC host from endpoint: " + endpoint);
     }
-    return host + ":" + grpcPort;
+    // Use the raw URI port for authenticated gRPC; plaintext keeps grpcPort.
+    int port = grpcPort;
+    if (authenticated && uri.getPort() > 0) {
+      port = uri.getPort();
+    }
+    return host + ":" + port;
   }
 }

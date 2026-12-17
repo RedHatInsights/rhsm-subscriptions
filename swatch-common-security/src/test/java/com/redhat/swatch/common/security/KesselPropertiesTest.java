@@ -47,9 +47,15 @@ class KesselPropertiesTest {
   }
 
   @Test
-  void resolvedEndpointUsesV2UriHostInsteadOfLegacyHost() {
+  void resolvedEndpointUsesConfiguredGrpcPortForUnauthenticatedV2Uri() {
     var props = withEndpoint("https://kessel-v2.example:443");
     assertEquals("kessel-v2.example:" + KesselProperties.GRPC_PORT, props.resolvedEndpoint());
+  }
+
+  @Test
+  void resolvedEndpointUsesClowderUriPortWhenAuthenticated() {
+    var props = withEndpoint("https://kessel-v2.example:443", true);
+    assertEquals("kessel-v2.example:443", props.resolvedEndpoint());
   }
 
   @Test
@@ -65,10 +71,19 @@ class KesselPropertiesTest {
   }
 
   private static KesselProperties withEndpoint(String endpoint) {
-    return withEndpoint(endpoint, KesselProperties.GRPC_PORT);
+    return withEndpoint(endpoint, KesselProperties.GRPC_PORT, false);
   }
 
   private static KesselProperties withEndpoint(String endpoint, int grpcPort) {
+    return withEndpoint(endpoint, grpcPort, false);
+  }
+
+  private static KesselProperties withEndpoint(String endpoint, boolean authenticated) {
+    return withEndpoint(endpoint, KesselProperties.GRPC_PORT, authenticated);
+  }
+
+  private static KesselProperties withEndpoint(
+      String endpoint, int grpcPort, boolean authenticated) {
     return new KesselProperties() {
       @Override
       public String endpoint() {
@@ -77,7 +92,7 @@ class KesselPropertiesTest {
 
       @Override
       public boolean authenticated() {
-        return false;
+        return authenticated;
       }
 
       @Override
