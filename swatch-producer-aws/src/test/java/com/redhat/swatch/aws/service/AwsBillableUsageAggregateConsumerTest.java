@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -473,8 +474,19 @@ class AwsBillableUsageAggregateConsumerTest {
                 .message("Provide valid, active LicenseArns for a single product and retry.")
                 .statusCode(400)
                 .build());
-    consumer.process(aggregate);
-    verify(meteringClient).batchMeterUsage(any(BatchMeterUsageRequest.class));
+    
+    String previousRetries = System.getProperty("AWS_SEND_RETRIES");
+    System.setProperty("AWS_SEND_RETRIES", "3");
+    try {
+      consumer.process(aggregate);
+    } finally {
+      if (previousRetries == null) {
+        System.clearProperty("AWS_SEND_RETRIES");
+      } else {
+        System.setProperty("AWS_SEND_RETRIES", previousRetries);
+      }
+    }
+    verify(meteringClient, times(1)).batchMeterUsage(any(BatchMeterUsageRequest.class));
     verify(meteringClient).close();
     verify(billableUsageStatusProducer)
         .emitStatus(
