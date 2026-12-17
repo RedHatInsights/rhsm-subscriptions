@@ -84,7 +84,11 @@ class EventConflictResolverTest {
 
   @BeforeEach
   void setupTest() {
-    this.resolver = new EventConflictResolver(repo, Mappers.getMapper(ResolvedEventMapper.class));
+    ResolvedEventMapper mapper = Mappers.getMapper(ResolvedEventMapper.class);
+    EventNormalizer normalizer = new EventNormalizer(mapper);
+    PaygEventResolutionStrategy paygStrategy =
+        new PaygEventResolutionStrategy(repo, mapper, normalizer);
+    this.resolver = new EventConflictResolver(repo, mapper, List.of(paygStrategy));
   }
 
   static Stream<Arguments> noResolutionRequiredScenarios() {
@@ -538,10 +542,10 @@ class EventConflictResolverTest {
     when(repo.findConflictingEvents(conflictCheckKeys)).thenReturn(existingEventRecords);
 
     List<Event> incomingEvents = expectedIncoming.stream().map(EventArgument::toEvent).toList();
-    List<EventRecord> resolved = resolver.resolveIncomingEvents(incomingEvents);
+    List<EventRecord> resolved = resolver.resolveIncomingEventsWithStrategies(incomingEvents);
 
     List<Event> expectedResolvedEvents =
-        expectedResolved.stream().map(EventArgument::toEvent).toList();
+        expectedResolved.stream().map(EventArgument::toExpectedResolvedEvent).toList();
     assertEvents(expectedResolvedEvents, resolved.stream().map(EventRecord::getEvent).toList());
   }
 
@@ -591,7 +595,7 @@ class EventConflictResolverTest {
         List.of(event(Map.of(CORES, 50.0)).withTimestamp(baseTime).toEvent());
 
     // Execute the conflict resolution
-    List<EventRecord> resolvedEvents = resolver.resolveIncomingEvents(incomingEvents);
+    List<EventRecord> resolvedEvents = resolver.resolveIncomingEventsWithStrategies(incomingEvents);
 
     // The bug manifests here: due to null recordDate after flattening,
     // the resolver might create a deduction for the wrong event
@@ -599,8 +603,8 @@ class EventConflictResolverTest {
     // Expected behavior: Should deduct the newer event (cores=12)
     List<Event> expectedEvents =
         List.of(
-            deduction(Map.of(CORES, -10.0)).withTimestamp(baseTime).toEvent(),
-            event(Map.of(CORES, 50.0)).withTimestamp(baseTime).toEvent());
+            deduction(Map.of(CORES, -10.0)).withTimestamp(baseTime).toExpectedResolvedEvent(),
+            event(Map.of(CORES, 50.0)).withTimestamp(baseTime).toExpectedResolvedEvent());
 
     // This assertion should fail due to the bug
     List<Event> actualEvents = resolvedEvents.stream().map(EventRecord::getEvent).toList();
@@ -725,6 +729,20 @@ class EventConflictResolverTest {
       event.setUsage(usage);
       event.setBillingProvider(billingProvider);
       event.setBillingAccountId(Optional.ofNullable(billingAccountId));
+      return event;
+    }
+
+    Event toExpectedResolvedEvent() {
+      Event event = toEvent();
+      String tag = tags.stream().sorted().findFirst().orElseThrow();
+      event.setMeasurements(
+          event.getMeasurements().stream()
+              .map(m ->
+                  new Measurement()
+                      .withMetricId(m.getMetricId())
+                      .withValue(m.getValue())
+                      .withProductTag(tag))
+              .toList());
       return event;
     }
 

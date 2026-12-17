@@ -392,25 +392,18 @@ class EventControllerTest {
 
     when(eventRecordRepository.saveAll(failedEventList)).thenThrow(new RuntimeException());
     when(eventRecordRepository.saveAll(event1List)).thenReturn(event1List);
-    // Throw an exception on the second record we try to save
+    // Throw an exception on the second record — it is logged and processing continues
     when(eventRecordRepository.saveAll(event2List)).thenThrow(new RuntimeException());
 
-    // First is caught and retry saving events individually. Second exception is raised as
-    // BatchListenerFailedException
-    BatchListenerFailedException exception =
-        assertThrows(
-            BatchListenerFailedException.class,
-            () -> eventController.persistServiceInstances(eventRecords));
+    // No exception propagates; the failed event is logged and skipped
+    eventController.persistServiceInstances(eventRecords);
 
-    // Index should be 1 since we want to retry failed second event in this case
-    assertEquals(1, exception.getIndex());
-
-    // Last event is never attempted to save since second event fails
-    verify(eventRecordRepository, times(3)).saveAll(any());
+    // All events are attempted individually, including event5
+    verify(eventRecordRepository, times(4)).saveAll(any());
     verify(eventRecordRepository).saveAll(failedEventList);
     verify(eventRecordRepository).saveAll(event1List);
     verify(eventRecordRepository).saveAll(event2List);
-    verify(eventRecordRepository, never()).saveAll(event5List);
+    verify(eventRecordRepository).saveAll(event5List);
   }
 
   @Test
@@ -834,8 +827,8 @@ class EventControllerTest {
     eventController.persistServiceInstances(eventRecords);
 
     ArgumentCaptor<List<EventRecord>> captor = ArgumentCaptor.forClass(List.class);
-    verify(eventRecordRepository, times(2)).saveAll(captor.capture());
-    var records = captor.getAllValues().stream().flatMap(Collection::stream).toList();
+    verify(eventRecordRepository).saveAll(captor.capture());
+    var records = captor.getValue().stream().toList();
     assertEquals(2, records.size());
     assertTrue(records.stream().anyMatch(r -> expectedActiveOrgId.equals(r.getOrgId())));
     assertTrue(records.stream().anyMatch(r -> expecedNonHbiOrgId.equals(r.getOrgId())));
@@ -857,7 +850,7 @@ class EventControllerTest {
 
     eventController.persistServiceInstances(List.of(eventRecordHbi));
 
-    verify(eventConflictResolver, never()).resolveIncomingEvents(any());
+    verify(eventConflictResolver).resolveIncomingEventsWithStrategies(any());
     verify(eventRecordRepository).saveAll(eventsSaved.capture());
     List<EventRecord> saved = eventsSaved.getValue().stream().toList();
     assertEquals(1, saved.size());
@@ -870,8 +863,8 @@ class EventControllerTest {
 
     eventController.persistServiceInstances(List.of(eventRecord1, eventRecordHbi));
 
-    verify(eventRecordRepository, times(2)).saveAll(any());
-    verify(eventConflictResolver, times(1)).resolveIncomingEvents(any());
+    verify(eventRecordRepository).saveAll(any());
+    verify(eventConflictResolver).resolveIncomingEventsWithStrategies(any());
   }
 
   private Optional<Meter> getIngestedUsageMetric(

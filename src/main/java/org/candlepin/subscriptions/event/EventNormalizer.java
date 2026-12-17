@@ -86,9 +86,19 @@ public class EventNormalizer {
    * @return list of flattened events containing only valid tag-measurement pairs
    */
   public List<Event> flattenEventUsage(Event event) {
-    Set<String> tags = Objects.isNull(event.getProductTag()) ? Set.of() : event.getProductTag();
     Set<Measurement> measurements =
         Objects.isNull(event.getMeasurements()) ? Set.of() : new HashSet<>(event.getMeasurements());
+
+    boolean measurementsAlreadyTagged =
+        !measurements.isEmpty()
+            && measurements.stream()
+                .allMatch(m -> m.getProductTag() != null && !m.getProductTag().isBlank());
+    // Skipping the flattening if it has already happened
+    if (measurementsAlreadyTagged) {
+      return List.of(event);
+    }
+
+    Set<String> tags = Objects.isNull(event.getProductTag()) ? Set.of() : event.getProductTag();
 
     return tags.stream()
         .flatMap(tag -> {

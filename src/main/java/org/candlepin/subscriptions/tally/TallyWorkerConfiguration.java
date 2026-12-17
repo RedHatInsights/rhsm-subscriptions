@@ -429,6 +429,25 @@ public class TallyWorkerConfiguration {
   }
 
   @Bean
+  public ProducerFactory<String, UsageEvent> usageEventProducerFactory(
+      KafkaProperties kafkaProperties, ObjectMapper objectMapper) {
+    DefaultKafkaProducerFactory<String, UsageEvent> factory =
+        new DefaultKafkaProducerFactory<>(getProducerProperties(kafkaProperties));
+    factory.setValueSerializer(new JsonSerializer<>(objectMapper));
+    return factory;
+  }
+
+  @Bean
+  public KafkaTemplate<String, UsageEvent> usageEventKafkaTemplate(
+      ProducerFactory<String, UsageEvent> usageEventProducerFactory,
+      KafkaProperties kafkaProperties) {
+    KafkaTemplate<String, UsageEvent> kafkaTemplate =
+        new KafkaTemplate<>(usageEventProducerFactory);
+    kafkaTemplate.setObservationEnabled(kafkaProperties.getTemplate().isObservationEnabled());
+    return kafkaTemplate;
+  }
+
+  @Bean
   @Qualifier("usageConsumerFactory")
   ConsumerFactory<String, UsageEvent> usageConsumerFactory(
       KafkaProperties kafkaProperties,
