@@ -62,7 +62,11 @@ public interface KesselProperties {
     if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
       throw new IllegalArgumentException("Unsupported Kessel endpoint scheme: " + scheme);
     }
-    // Clowder gives the HTTP(S) endpoint; Kessel gRPC uses the separately configured gRPC port.
-    return host + ":" + grpcPort();
+    // Use the raw URI port for authenticated gRPC; plaintext keeps grpcPort.
+    int port = grpcPort();
+    if (authenticated() && uri.getPort() > 0) {
+      port = uri.getPort();
+    }
+    return host + ":" + port;
   }
 }
