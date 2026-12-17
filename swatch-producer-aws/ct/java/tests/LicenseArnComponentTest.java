@@ -30,6 +30,7 @@ import domain.Product;
 import org.candlepin.subscriptions.billable.usage.BillableUsage;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 public class LicenseArnComponentTest extends BaseAwsComponentTest {
@@ -131,6 +132,25 @@ public class LicenseArnComponentTest extends BaseAwsComponentTest {
 
     thenRemittanceFailsWithLicense();
     thenNoAwsUsageIsSent();
+  }
+
+  @TestPlanName("producer-aws-license-TC008")
+  @Test
+  @Tag("unhappy")
+  void shouldFailWithInvalidLicenseWhenBatchMeterUsageRejectsLicense() {
+    givenUseLicenseEnabled();
+    wiremock.setupAwsUsageContextWithInvalidLicense(
+        awsAccountId, awsSellerAccountId, rhSubscriptionId, customerId, productCode);
+
+    whenBillableUsageAggregateWithLicenseIsProduced();
+
+    kafkaBridge.waitForKafkaMessage(
+        BILLABLE_USAGE_STATUS,
+        MessageValidators.aggregateFailure(
+            awsAccountId, BillableUsage.ErrorCode.MARKETPLACE_INVALID_LICENSE, LICENSE_ID),
+        1);
+    wiremock.verifyBatchMeterUsageLicenseArn(LICENSE_ID);
+    wiremock.verifyBatchMeterUsageCount(1);
   }
 
   private void givenUseLicenseEnabled() {

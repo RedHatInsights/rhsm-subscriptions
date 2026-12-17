@@ -103,6 +103,17 @@ public class AwsWiremockService extends WiremockService {
     setupAwsBatchMeterUsageThrottling();
   }
 
+  public void setupAwsUsageContextWithInvalidLicense(
+      String awsAccountId,
+      String awsSellerAccountId,
+      String rhSubscriptionId,
+      String customerId,
+      String productCode) {
+    registerAwsUsageContextForBatchMeterUsage(
+        awsAccountId, awsSellerAccountId, rhSubscriptionId, customerId, productCode, null);
+    setupAwsBatchMeterUsageInvalidLicense();
+  }
+
   public void setupAwsUsageContextToReturnSubscriptionRecentlyTerminated(String awsAccountId) {
     registerAwsUsageContextStub(
         awsAccountId, jsonResponse(404, subscriptionRecentlyTerminatedErrorBody()));
@@ -370,37 +381,24 @@ public class AwsWiremockService extends WiremockService {
     if ("Success".equals(status)) {
       result.put("MeteringRecordId", "test-record-id");
     }
-    given()
-        .contentType("application/json")
-        .body(
-            Map.of(
-                "request",
-                Map.of(
-                    "method",
-                    "POST",
-                    "urlPathPattern",
-                    AWS_USAGE_EVENT_PATH + ".*",
-                    "headers",
-                    Map.of("X-Amz-Target", Map.of("equalTo", BATCH_METER_USAGE_TARGET))),
-                "response",
-                Map.of(
-                    "status",
-                    200,
-                    "headers",
-                    Map.of("Content-Type", "application/x-amz-json-1.1"),
-                    "jsonBody",
-                    Map.of("Results", List.of(result), "UnprocessedRecords", List.of())),
-                "priority",
-                9,
-                "metadata",
-                getMetadataTags()))
-        .when()
-        .post("/__admin/mappings")
-        .then()
-        .statusCode(201);
+    registerBatchMeterUsageStub(
+        amzJsonResponse(200, Map.of("Results", List.of(result), "UnprocessedRecords", List.of())));
+  }
+
+  private void setupAwsBatchMeterUsageInvalidLicense() {
+    registerBatchMeterUsageStub(
+        amzJsonError(
+            400,
+            "InvalidLicenseException",
+            "Provide valid, active LicenseArns for a single product and retry."));
   }
 
   private void setupAwsBatchMeterUsageThrottling() {
+    registerBatchMeterUsageStub(amzJsonError(429, "ThrottlingException", "Rate exceeded"));
+  }
+
+  /** Registers a stub for the AWS Marketplace BatchMeterUsage endpoint with the given response. */
+  private void registerBatchMeterUsageStub(Map<String, Object> response) {
     given()
         .contentType("application/json")
         .body(
@@ -414,17 +412,11 @@ public class AwsWiremockService extends WiremockService {
                     "headers",
                     Map.of("X-Amz-Target", Map.of("equalTo", BATCH_METER_USAGE_TARGET))),
                 "response",
-                Map.of(
-                    "status",
-                    429,
-                    "headers",
-                    Map.of("Content-Type", "application/x-amz-json-1.1"),
-                    "jsonBody",
-                    Map.of(
-                        "__type", "ThrottlingException",
-                        "message", "Rate exceeded")),
+                response,
+                // the default mapping defined in config/wiremock uses priority 10,
+                // so we need a higher priority here.
                 "priority",
-                9,
+                CONTRACT_API_STUB_PRIORITY,
                 "metadata",
                 getMetadataTags()))
         .when()
@@ -433,15 +425,34 @@ public class AwsWiremockService extends WiremockService {
         .statusCode(201);
   }
 
-  public void verifyNoAwsUsage() {
+  private static Map<String, Object> amzJsonResponse(int status, Object jsonBody) {
+    return Map.of(
+        "status",
+        status,
+        "headers",
+        Map.of("Content-Type", "application/x-amz-json-1.1"),
+        "jsonBody",
+        jsonBody);
+  }
+
+  private static Map<String, Object> amzJsonError(int status, String type, String message) {
+    return amzJsonResponse(status, Map.of("__type", type, "message", message));
+  }
+
+  public void verifyBatchMeterUsageCount(int expected) {
     var count = countRequests(AWS_USAGE_EVENT_PATH);
-    if (count > 0) {
+    if (count != expected) {
       throw new AssertionError(
-          "Unexpected "
-              + count
-              + " BatchMeterUsage request(s) found at "
+          "Expected "
+              + expected
+              + " BatchMeterUsage request(s) at "
               + AWS_USAGE_EVENT_PATH
-              + " but none were expected");
+              + " but found "
+              + count);
     }
+  }
+
+  public void verifyNoAwsUsage() {
+    verifyBatchMeterUsageCount(0);
   }
 }

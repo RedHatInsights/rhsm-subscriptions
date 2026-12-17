@@ -21,6 +21,7 @@
 package api;
 
 import com.redhat.swatch.component.tests.api.DefaultMessageValidator;
+import java.util.function.Predicate;
 import org.candlepin.subscriptions.billable.usage.BillableUsage;
 import org.candlepin.subscriptions.billable.usage.BillableUsage.Status;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
@@ -29,34 +30,46 @@ public class MessageValidators {
 
   public static DefaultMessageValidator<BillableUsageAggregate> aggregateMatches(
       String billingAccountId, Status status) {
-    return new DefaultMessageValidator<>(
-        aggregate ->
-            billingAccountId.equals(aggregate.getAggregateKey().getBillingAccountId())
-                && status.equals(aggregate.getStatus()),
-        BillableUsageAggregate.class);
+    return validator(matches(billingAccountId, status));
   }
 
   public static DefaultMessageValidator<BillableUsageAggregate> aggregateMatches(
       String billingAccountId, Status status, String licenseId) {
-    return new DefaultMessageValidator<>(
-        aggregate ->
-            billingAccountId.equals(aggregate.getAggregateKey().getBillingAccountId())
-                && status.equals(aggregate.getStatus())
-                && licenseId.equals(aggregate.getLicenseId()),
-        BillableUsageAggregate.class);
+    return validator(matches(billingAccountId, status).and(hasLicenseId(licenseId)));
   }
 
   public static DefaultMessageValidator<BillableUsageAggregate> alwaysMatch() {
-    return new DefaultMessageValidator<>(agg -> true, BillableUsageAggregate.class);
+    return validator(agg -> true);
   }
 
   public static DefaultMessageValidator<BillableUsageAggregate> aggregateFailure(
       String billingAccountId, BillableUsage.ErrorCode errorCode) {
-    return new DefaultMessageValidator<>(
-        agg ->
-            billingAccountId.equals(agg.getAggregateKey().getBillingAccountId())
-                && Status.FAILED.equals(agg.getStatus())
-                && errorCode.equals(agg.getErrorCode()),
-        BillableUsageAggregate.class);
+    return validator(failure(billingAccountId, errorCode));
+  }
+
+  public static DefaultMessageValidator<BillableUsageAggregate> aggregateFailure(
+      String billingAccountId, BillableUsage.ErrorCode errorCode, String licenseId) {
+    return validator(failure(billingAccountId, errorCode).and(hasLicenseId(licenseId)));
+  }
+
+  private static DefaultMessageValidator<BillableUsageAggregate> validator(
+      Predicate<BillableUsageAggregate> predicate) {
+    return new DefaultMessageValidator<>(predicate, BillableUsageAggregate.class);
+  }
+
+  private static Predicate<BillableUsageAggregate> matches(String billingAccountId, Status status) {
+    return agg ->
+        billingAccountId.equals(agg.getAggregateKey().getBillingAccountId())
+            && status.equals(agg.getStatus());
+  }
+
+  private static Predicate<BillableUsageAggregate> failure(
+      String billingAccountId, BillableUsage.ErrorCode errorCode) {
+    return matches(billingAccountId, Status.FAILED)
+        .and(agg -> errorCode.equals(agg.getErrorCode()));
+  }
+
+  private static Predicate<BillableUsageAggregate> hasLicenseId(String licenseId) {
+    return agg -> licenseId.equals(agg.getLicenseId());
   }
 }

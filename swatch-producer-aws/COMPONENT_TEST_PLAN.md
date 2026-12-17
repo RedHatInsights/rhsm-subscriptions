@@ -180,6 +180,25 @@ Usage records always use `CustomerAWSAccountId` from `AwsUsageContext.customerAw
   - Status is `FAILED` with the applicable error code
   - Status aggregate still includes `licenseId`
 
+**producer-aws-license-TC008 - InvalidLicenseException emits FAILED with marketplace_invalid_license**
+
+- **Description**: Verify that when AWS `BatchMeterUsage` returns HTTP 400 `InvalidLicenseException`, remittance status is `FAILED` with `marketplace_invalid_license` and the request is not retried.
+- **Setup**:
+  - `use-license` enabled
+  - Aggregate includes `licenseId`
+  - WireMock returns a valid `awsUsageContext`
+  - WireMock `BatchMeterUsage` stub returns HTTP 400 with `InvalidLicenseException`
+- **Action**:
+  - Produce the aggregate to Kafka
+- **Verification**:
+  - Wait for `FAILED` on `billable-usage.status` with error code `marketplace_invalid_license` and the same `licenseId`
+  - Inspect captured `BatchMeterUsage` requests
+- **Expected Result**:
+  - Remittance status is `FAILED` with `marketplace_invalid_license`
+  - Status aggregate still includes `licenseId`
+  - `UsageRecords[0].LicenseArn` matches the aggregate `licenseId`
+  - AWS Marketplace was called exactly once
+
 ## AWS usage context error handling
 
 Contracts `awsUsageContext` lookup failures and remittance error classification. Covered by component tests in `AwsUsageContextComponentTest`.
