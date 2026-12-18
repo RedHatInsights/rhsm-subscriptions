@@ -22,6 +22,12 @@ package com.redhat.swatch.component.tests.configuration.quarkus;
 
 public final class QuarkusServiceConfiguration {
   private String expectedLog = "Installed features";
+  private String target = "managed";
+  private String baseUrl;
+  private String managementUrl;
+  private String healthPath = "/health";
+  private String openApiPath = "/q/openapi";
+  private String expectedOpenApiTitle;
 
   public String getExpectedLog() {
     return expectedLog;
@@ -29,5 +35,53 @@ public final class QuarkusServiceConfiguration {
 
   public void setExpectedLog(String expectedLog) {
     this.expectedLog = expectedLog;
+  }
+
+  public String getTarget() {
+    return target;
+  }
+
+  public void setTarget(String target) {
+    this.target = target;
+  }
+
+  public String getBaseUrl() {
+    return baseUrl;
+  }
+
+  public void setBaseUrl(String baseUrl) {
+    this.baseUrl = baseUrl;
+  }
+
+  public String getManagementUrl() {
+    return managementUrl;
+  }
+
+  public void setManagementUrl(String managementUrl) {
+    this.managementUrl = managementUrl;
+  }
+
+  public String getHealthPath() {
+    return healthPath;
+  }
+
+  public void setHealthPath(String healthPath) {
+    this.healthPath = healthPath;
+  }
+
+  public String getOpenApiPath() {
+    return openApiPath;
+  }
+
+  public void setOpenApiPath(String openApiPath) {
+    this.openApiPath = openApiPath;
+  }
+
+  public String getExpectedOpenApiTitle() {
+    return expectedOpenApiTitle;
+  }
+
+  public void setExpectedOpenApiTitle(String expectedOpenApiTitle) {
+    this.expectedOpenApiTitle = expectedOpenApiTitle;
   }
 }

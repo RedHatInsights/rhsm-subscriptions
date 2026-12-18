@@ -26,15 +26,18 @@ import static com.redhat.swatch.component.tests.utils.SwatchUtils.SERVER_PORT_PR
 import com.redhat.swatch.component.tests.configuration.quarkus.QuarkusServiceConfiguration;
 import com.redhat.swatch.component.tests.configuration.quarkus.QuarkusServiceConfigurationBuilder;
 import com.redhat.swatch.component.tests.core.ServiceContext;
-import com.redhat.swatch.component.tests.resources.process.DevProcessManagedResource;
+import com.redhat.swatch.component.tests.resources.process.LocalAttachableDevProcessManagedResource;
+import com.redhat.swatch.component.tests.utils.JsonUtils;
 import com.redhat.swatch.component.tests.utils.SocketUtils;
+import java.net.http.HttpResponse;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import tools.jackson.core.JacksonException;
 
-public class LocalQuarkusManagedResource extends DevProcessManagedResource {
+public class LocalQuarkusManagedResource extends LocalAttachableDevProcessManagedResource {
 
   private static final List<String> ERRORS =
       Arrays.asList(
@@ -51,6 +54,7 @@ public class LocalQuarkusManagedResource extends DevProcessManagedResource {
 
   protected Map<String, String> propertiesToOverwrite = new HashMap<>();
 
+  private QuarkusServiceConfiguration serviceConfiguration;
   private int assignedHttpPort;
   private Integer assignedDebugPort;
   private Map<Integer, Integer> assignedCustomPorts;
@@ -65,7 +69,7 @@ public class LocalQuarkusManagedResource extends DevProcessManagedResource {
   }
 
   @Override
-  public int getMappedPort(int port) {
+  protected int getManagedPort(int port) {
     return Optional.ofNullable(assignedCustomPorts.get(port)).orElse(assignedHttpPort);
   }
 
@@ -83,7 +87,45 @@ public class LocalQuarkusManagedResource extends DevProcessManagedResource {
     super.init(context);
     context.loadCustomConfiguration(
         QuarkusServiceConfiguration.class, new QuarkusServiceConfigurationBuilder());
-    assignPorts();
+    serviceConfiguration = context.getConfigurationAs(QuarkusServiceConfiguration.class);
+
+    boolean attached =
+        configureTarget(
+            serviceConfiguration.getTarget(),
+            serviceConfiguration.getBaseUrl(),
+            serviceConfiguration.getManagementUrl(),
+            "quarkus");
+    if (!attached) {
+      assignPorts();
+    }
+  }
+
+  @Override
+  protected void validateAttachedService() {
+    String expectedTitle = serviceConfiguration.getExpectedOpenApiTitle();
+    if (expectedTitle == null || expectedTitle.isBlank()) {
+      throw new LocalServiceProbeException(
+          "Cannot verify a Quarkus service without quarkus.expected-openapi-title");
+    }
+
+    requireSuccess(get(serviceConfiguration.getHealthPath(), true, false), "Quarkus health check");
+    HttpResponse<String> response =
+        requireSuccess(
+            get(serviceConfiguration.getOpenApiPath(), false, true), "Quarkus OpenAPI check");
+    try {
+      String actualTitle =
+          JsonUtils.getObjectMapper()
+              .readTree(response.body())
+              .path("info")
+              .path("title")
+              .asString();
+      if (!expectedTitle.equals(actualTitle)) {
+        throw new LocalServiceProbeException(
+            "Expected OpenAPI title " + expectedTitle + " but found " + actualTitle);
+      }
+    } catch (JacksonException exception) {
+      throw new LocalServiceProbeException("Could not parse Quarkus OpenAPI response", exception);
+    }
   }
 
   @Override
@@ -95,7 +137,6 @@ public class LocalQuarkusManagedResource extends DevProcessManagedResource {
         .forEach(command::add);
 
     command.add("-Dquarkus.console.enabled=false");
-
     if (context.isDebug()) {
       assignedDebugPort = SocketUtils.findAvailablePort(context.getOwner());
       command.add("-Ddebug=" + assignedDebugPort);
@@ -106,7 +147,7 @@ public class LocalQuarkusManagedResource extends DevProcessManagedResource {
   private void assignPorts() {
     assignedHttpPort = getOrAssignPortByProperty(SERVER_PORT_PROPERTY);
     propertiesToOverwrite.put(SERVER_PORT_PROPERTY, "" + assignedHttpPort);
-    this.assignedCustomPorts = assignCustomPorts();
+    assignedCustomPorts = assignCustomPorts();
   }
 
   protected Map<Integer, Integer> assignCustomPorts() {
