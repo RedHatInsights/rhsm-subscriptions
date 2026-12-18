@@ -891,6 +891,102 @@ class SubscriptionRepositoryTest {
 
   @TestTransaction
   @Test
+  void testFilterByMostRecentSubscriptionWithinReportWindow() {
+    // A renewal adds a newer segment while the original segment still covers earlier report
+    // windows (renewals do not end-date the original segment). The report window must get the
+    // most recent segment that satisfies the window, not the globally newest one.
+    var original = createSubscription("org123", "sub123", "seller123");
+    original.setStartDate(now.minusDays(45).truncatedTo(ChronoUnit.SECONDS));
+    original.setEndDate(now.plusYears(1));
+
+    var renewal = createSubscription("org123", "sub123", "seller123");
+    renewal.setStartDate(now.minusDays(5).truncatedTo(ChronoUnit.SECONDS));
+    renewal.setEndDate(now.plusYears(1));
+
+    var offering =
+        createOffering("testSku1", "rosa", 1, ServiceLevel.STANDARD, Usage.PRODUCTION, "ocp");
+    offeringRepo.persist(offering);
+
+    List.of(original, renewal)
+        .forEach(x -> {
+          x.setOffering(offering);
+          subscriptionRepo.persistAndFlush(x);
+        });
+
+    // A window covered only by the original segment must keep reporting it.
+    var pastWindow =
+        subscriptionRepo.findByCriteria(
+            DbReportCriteria.builder()
+                .orgId("org123")
+                .beginning(now.minusDays(40))
+                .ending(now.minusDays(10))
+                .build(),
+            Sort.by(SubscriptionEntity_.START_DATE).descending());
+    assertEquals(1, pastWindow.size());
+    assertTrue(pastWindow.contains(original));
+
+    // A window after the renewal start reports the renewed (most recent) segment.
+    var currentWindow =
+        subscriptionRepo.findByCriteria(
+            DbReportCriteria.builder()
+                .orgId("org123")
+                .beginning(now.minusDays(4))
+                .ending(now.plusDays(1))
+                .build(),
+            Sort.by(SubscriptionEntity_.START_DATE).descending());
+    assertEquals(1, currentWindow.size());
+    assertTrue(currentWindow.contains(renewal));
+  }
+
+  @TestTransaction
+  @Test
+  void testFindSegmentsByCriteriaReturnsEverySegmentActiveInWindow() {
+    // The capacity report resolves the effective segment per snapshot day, so the query must
+    // return every segment active in the window instead of deduplicating to the most recent.
+    var original = createSubscription("org123", "sub123", "seller123");
+    original.setStartDate(now.minusDays(45).truncatedTo(ChronoUnit.SECONDS));
+    original.setEndDate(now.plusYears(1));
+
+    var renewal = createSubscription("org123", "sub123", "seller123");
+    renewal.setStartDate(now.minusDays(5).truncatedTo(ChronoUnit.SECONDS));
+    renewal.setEndDate(now.plusYears(1));
+
+    var offering =
+        createOffering("testSku1", "rosa", 1, ServiceLevel.STANDARD, Usage.PRODUCTION, "ocp");
+    offeringRepo.persist(offering);
+
+    List.of(original, renewal)
+        .forEach(x -> {
+          x.setOffering(offering);
+          subscriptionRepo.persistAndFlush(x);
+        });
+
+    // A window spanning the renewal start: both segments are active, none is discarded.
+    var spanningWindow =
+        subscriptionRepo.findSegmentsByCriteria(
+            DbReportCriteria.builder()
+                .orgId("org123")
+                .beginning(now.minusDays(40))
+                .ending(now.minusDays(3))
+                .build());
+    assertEquals(2, spanningWindow.size());
+    assertTrue(spanningWindow.contains(original));
+    assertTrue(spanningWindow.contains(renewal));
+
+    // A window ending before the renewal start: only the covering segment is active.
+    var pastWindow =
+        subscriptionRepo.findSegmentsByCriteria(
+            DbReportCriteria.builder()
+                .orgId("org123")
+                .beginning(now.minusDays(40))
+                .ending(now.minusDays(10))
+                .build());
+    assertEquals(1, pastWindow.size());
+    assertTrue(pastWindow.contains(original));
+  }
+
+  @TestTransaction
+  @Test
   void testMatchesOnFirstPartOfMultipartBillingAccountId() {
     OfferingEntity o1 =
         createOffering("testSku1", "rosa", 1, ServiceLevel.STANDARD, Usage.PRODUCTION, "ocp");

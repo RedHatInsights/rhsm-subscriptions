@@ -21,6 +21,7 @@
 package tests;
 
 import static api.PartnerApiStubs.PartnerSubscriptionsStubRequest.forContract;
+import static api.PartnerApiStubs.PartnerSubscriptionsStubRequest.forContractsInOrgId;
 import static com.redhat.swatch.component.tests.utils.Topics.SUBSCRIPTION_SYNC_TASK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -130,6 +131,11 @@ public class BaseContractComponentTest {
     wiremock.forPartnerAPI().stubPartnerSubscriptions(forContract(contract));
     Response create = service.createContract(contract);
     assertEquals(HttpStatus.SC_OK, create.statusCode(), "Creating contract should succeed");
+  }
+
+  protected void stubPartnerAndSearch(Contract... contracts) {
+    wiremock.forPartnerAPI().stubPartnerSubscriptions(forContractsInOrgId(orgId, contracts));
+    wiremock.forSearchApi().stubGetSubscriptionBySubscriptionNumber(contracts);
   }
 
   protected void givenOfferingIsSynced(Offering offering) {
