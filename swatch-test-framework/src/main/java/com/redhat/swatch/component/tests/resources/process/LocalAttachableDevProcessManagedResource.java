@@ -26,14 +26,23 @@ import static com.redhat.swatch.component.tests.utils.SwatchUtils.SECURITY_HEADE
 
 import com.redhat.swatch.component.tests.logging.Log;
 import com.redhat.swatch.component.tests.logging.LoggingHandler;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Flow;
 
 public abstract class LocalAttachableDevProcessManagedResource extends DevProcessManagedResource {
+
+  private static final int HTTP_SCHEME_DEFAULT_PORT = 80;
+  private static final int MAX_PROBE_RESPONSE_BYTES = 1024 * 1024;
 
   private static final HttpClient HTTP_CLIENT =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
@@ -93,10 +102,11 @@ public abstract class LocalAttachableDevProcessManagedResource extends DevProces
     }
 
     try {
-      return HTTP_CLIENT.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
-    } catch (java.io.IOException exception) {
+      return HTTP_CLIENT.send(
+          request.GET().build(), ignored -> new BoundedStringBodySubscriber(endpoint));
+    } catch (IOException exception) {
       throw new LocalServiceProbeException(
-          "Could not reach existing service at " + endpoint, exception);
+          "Could not read response from existing service at " + endpoint, exception);
     } catch (InterruptedException exception) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException(
@@ -119,9 +129,7 @@ public abstract class LocalAttachableDevProcessManagedResource extends DevProces
     }
 
     URI uri = port == MANAGEMENT_PORT ? managementUri : baseUri;
-    return uri.getPort() >= 0
-        ? uri.getPort()
-        : (port == MANAGEMENT_PORT ? MANAGEMENT_PORT : DEFAULT_HTTP_PORT);
+    return uri.getPort();
   }
 
   @Override
@@ -200,7 +208,7 @@ public abstract class LocalAttachableDevProcessManagedResource extends DevProces
         || uri.getRawFragment() != null) {
       throw new IllegalArgumentException(property + " must be an absolute HTTP origin URL");
     }
-    return uri;
+    return uri.getPort() >= 0 ? uri : withPort(uri, HTTP_SCHEME_DEFAULT_PORT);
   }
 
   private static URI withPort(URI uri, int port) {
@@ -208,6 +216,75 @@ public abstract class LocalAttachableDevProcessManagedResource extends DevProces
       return new URI(uri.getScheme(), null, uri.getHost(), port, null, null, null);
     } catch (java.net.URISyntaxException exception) {
       throw new IllegalArgumentException("Could not create management URL from " + uri, exception);
+    }
+  }
+
+  private static final class BoundedStringBodySubscriber
+      implements HttpResponse.BodySubscriber<String> {
+
+    private final URI endpoint;
+    private final HttpResponse.BodySubscriber<String> delegate =
+        HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8);
+    private Flow.Subscription subscription;
+    private boolean terminated;
+    private long bytesReceived;
+
+    private BoundedStringBodySubscriber(URI endpoint) {
+      this.endpoint = endpoint;
+    }
+
+    @Override
+    public CompletionStage<String> getBody() {
+      return delegate.getBody();
+    }
+
+    @Override
+    public void onSubscribe(Flow.Subscription subscription) {
+      this.subscription = subscription;
+      delegate.onSubscribe(subscription);
+    }
+
+    @Override
+    public void onNext(List<ByteBuffer> buffers) {
+      if (terminated) {
+        return;
+      }
+
+      long chunkSize = 0;
+      for (ByteBuffer buffer : buffers) {
+        chunkSize += buffer.remaining();
+      }
+      if (chunkSize > MAX_PROBE_RESPONSE_BYTES - bytesReceived) {
+        terminated = true;
+        subscription.cancel();
+        delegate.onError(
+            new IOException(
+                "Response from "
+                    + endpoint
+                    + " exceeded the "
+                    + MAX_PROBE_RESPONSE_BYTES
+                    + " byte limit"));
+        return;
+      }
+
+      bytesReceived += chunkSize;
+      delegate.onNext(buffers);
+    }
+
+    @Override
+    public void onError(Throwable throwable) {
+      if (!terminated) {
+        terminated = true;
+        delegate.onError(throwable);
+      }
+    }
+
+    @Override
+    public void onComplete() {
+      if (!terminated) {
+        terminated = true;
+        delegate.onComplete();
+      }
     }
   }
 

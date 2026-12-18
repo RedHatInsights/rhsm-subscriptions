@@ -104,8 +104,8 @@ public class LocalQuarkusManagedResource extends LocalAttachableDevProcessManage
   protected void validateAttachedService() {
     String expectedTitle = serviceConfiguration.getExpectedOpenApiTitle();
     if (expectedTitle == null || expectedTitle.isBlank()) {
-      throw new IllegalArgumentException(
-          "quarkus.expected-openapi-title is required for an existing service target");
+      throw new LocalServiceProbeException(
+          "Cannot verify a Quarkus service without quarkus.expected-openapi-title");
     }
 
     requireSuccess(get(serviceConfiguration.getHealthPath(), true, false), "Quarkus health check");

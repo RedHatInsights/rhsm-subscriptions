@@ -60,12 +60,15 @@ public class FileServiceLoggingHandler extends ServiceLoggingHandler {
 
   @Override
   public void onTestStopped() {
-    // Capture any lines missed by the periodic poll before the test log window closes.
-    if (file.exists()) {
-      handle();
-    } else {
-      printedContent = null;
+    try {
+      // Capture any lines missed by the periodic poll before the test log window closes.
+      if (file.exists()) {
+        handle();
+      } else {
+        printedContent = null;
+      }
+    } finally {
+      super.onTestStopped();
     }
-    super.onTestStopped();
   }
 }

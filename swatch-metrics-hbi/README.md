@@ -120,11 +120,12 @@ Build the service and its reactor dependencies with:
 ./mvnw -pl swatch-metrics-hbi -am package
 ```
 
-Quarkus packages the runnable application in `target/quarkus-app/`. To run the
-packaged application, use:
+Quarkus packages the runnable application in `target/quarkus-app/`. Packaged
+startup needs `SWATCH_SELF_PSK`; set a local-only value for local runs. This example
+uses the development placeholder, not a production secret:
 
 ```shell
-java -jar target/quarkus-app/quarkus-run.jar
+SWATCH_SELF_PSK=placeholder java -jar swatch-metrics-hbi/target/quarkus-app/quarkus-run.jar
 ```
 
 ## Quarkus Guides

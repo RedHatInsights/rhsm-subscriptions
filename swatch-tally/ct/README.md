@@ -13,7 +13,7 @@ DB connection can be overridden via env vars: `SWATCH_CT_DB_HOST`, `SWATCH_CT_DB
 Start the required local services using Docker Compose:
 
 ```bash
-podman compose up -d kafka kafka-bridge kafka-setup wiremock db
+podman compose up -d kafka kafka-bridge kafka-setup wiremock db unleash
 ```
 
 ### 2. Run Component Tests
@@ -37,7 +37,7 @@ Start local dependencies, then optionally start Tally yourself using the compone
 Run a component test with automatic local detection:
 
     ./mvnw clean install -Pcomponent-tests -pl swatch-tally/ct -am \
-      -Dtest=TallyReportFiltersPaygTest \
+      -Dtest=tests/TallyInstancesReportFiltersPaygTest \
       -Dsurefire.failIfNoSpecifiedTests=false \
       -Dswatch.component-tests.services.service.springboot.target=auto
 
@@ -47,8 +47,10 @@ the test attaches to the existing process. If it fails, the framework starts its
 usual test-managed service. Override the application and management URLs with
 `-Dswatch.component-tests.services.service.springboot.base-url=...` and
 `-Dswatch.component-tests.services.service.springboot.management-url=...` when the
-local ports differ. To require a specific build SHA, set
-`-Dswatch.component-tests.services.service.springboot.expected-version=<git-sha>`.
+local ports differ. To require a specific build, set
+`-Dswatch.component-tests.services.service.springboot.expected-version=<abbreviated-git-sha>`.
+Use the abbreviated commit SHA reported by the Tally version endpoint; the value
+is compared exactly.
 
 Attached mode does not start or stop the existing process or collect its logs. Use
 `target=managed` (the default) when a test needs the framework to manage service

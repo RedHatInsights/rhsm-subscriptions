@@ -89,13 +89,14 @@ class. For example, a field named `service` uses one of these properties:
 ```text
 swatch.component-tests.services.service.springboot.target=auto
 swatch.component-tests.services.service.quarkus.target=auto
+swatch.component-tests.services.service.quarkus.expected-openapi-title=<title-from-openapi-info>
 ```
 
 Configure `base-url` and `management-url` when the local ports differ from service
 defaults. Spring Boot identity checks use the configured version endpoint and
 expected artifact. Quarkus identity checks use the configured OpenAPI path and
-expected title. See the service's `ct/README.md` for endpoint settings and run
-commands.
+expected title from the OpenAPI document's `info.title` field. See the service's
+`ct/README.md` for endpoint settings and run commands.
 
 Attached mode does not start or stop the developer's process and cannot collect its
 logs. Tests that assert service logs should use the default `managed` target. The
