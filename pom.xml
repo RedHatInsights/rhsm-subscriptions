@@ -24,7 +24,7 @@
     <resteasy.version>7.0.7.Final</resteasy.version>
     <!-- SWATCH-6228: Migrate shared Jackson 2 compile dependencies to Jackson 3.
     Runtime versions are managed by the Spring Boot and Quarkus BOMs. -->
-    <jackson.version>2.23.0</jackson.version>
+    <jackson.version>2.23.1</jackson.version>
     <mapstruct.version>1.6.3</mapstruct.version>
     <slf4j.version>2.0.20</slf4j.version>
     <jakarta.ws.rs-api.version>4.0.0</jakarta.ws.rs-api.version>
