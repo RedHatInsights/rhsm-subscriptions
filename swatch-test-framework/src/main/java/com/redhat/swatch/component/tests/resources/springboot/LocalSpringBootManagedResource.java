@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import tools.jackson.core.JacksonException;
 
 public class LocalSpringBootManagedResource extends LocalAttachableDevProcessManagedResource {
 
@@ -120,9 +121,9 @@ public class LocalSpringBootManagedResource extends LocalAttachableDevProcessMan
         requireSuccess(get(versionPath, false, false), "Existing service version check");
     try {
       var build = JsonUtils.getObjectMapper().readTree(response.body()).path("build");
-      validateBuildValue("artifact", expectedArtifact, build.path("artifact").asText());
-      validateBuildValue("version", expectedVersion, build.path("version").asText());
-    } catch (java.io.IOException exception) {
+      validateBuildValue("artifact", expectedArtifact, build.path("artifact").asString());
+      validateBuildValue("version", expectedVersion, build.path("version").asString());
+    } catch (JacksonException exception) {
       throw new LocalServiceProbeException(
           "Could not parse existing service version response", exception);
     }

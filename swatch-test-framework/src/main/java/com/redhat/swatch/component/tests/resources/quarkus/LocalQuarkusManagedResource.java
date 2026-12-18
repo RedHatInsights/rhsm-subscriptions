@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import tools.jackson.core.JacksonException;
 
 public class LocalQuarkusManagedResource extends LocalAttachableDevProcessManagedResource {
 
@@ -113,12 +114,16 @@ public class LocalQuarkusManagedResource extends LocalAttachableDevProcessManage
             get(serviceConfiguration.getOpenApiPath(), false, true), "Quarkus OpenAPI check");
     try {
       String actualTitle =
-          JsonUtils.getObjectMapper().readTree(response.body()).path("info").path("title").asText();
+          JsonUtils.getObjectMapper()
+              .readTree(response.body())
+              .path("info")
+              .path("title")
+              .asString();
       if (!expectedTitle.equals(actualTitle)) {
         throw new LocalServiceProbeException(
             "Expected OpenAPI title " + expectedTitle + " but found " + actualTitle);
       }
-    } catch (java.io.IOException exception) {
+    } catch (JacksonException exception) {
       throw new LocalServiceProbeException("Could not parse Quarkus OpenAPI response", exception);
     }
   }

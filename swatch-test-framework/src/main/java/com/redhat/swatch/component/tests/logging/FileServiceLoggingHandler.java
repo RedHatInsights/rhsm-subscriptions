@@ -60,8 +60,12 @@ public class FileServiceLoggingHandler extends ServiceLoggingHandler {
 
   @Override
   public void onTestStopped() {
+    // Capture any lines missed by the periodic poll before the test log window closes.
+    if (file.exists()) {
+      handle();
+    } else {
+      printedContent = null;
+    }
     super.onTestStopped();
-    // Snapshot current file state so the next diff starts from now, avoiding a full replay
-    printedContent = file.exists() ? FileUtils.loadFile(file) : null;
   }
 }
