@@ -18,17 +18,26 @@
  * granted to use or replicate Red Hat trademarks that are incorporated
  * in this software or its documentation.
  */
-package com.redhat.swatch.metrics.configuration;
+package com.redhat.swatch.contract.resource;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.enterprise.context.Dependent;
-import jakarta.enterprise.inject.Produces;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@Dependent
-public class JsonFactoryConfiguration {
-  @Produces
-  public JsonFactory jsonFactory(ObjectMapper objectMapper) {
-    return new JsonFactory(objectMapper);
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+class JsonNonNullTest {
+
+  @Test
+  void shouldOmitNullMapValues() {
+    JsonMapper.Builder builder = JsonMapper.builder();
+    new JsonNonNull().customize(builder);
+
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("included", "value");
+    payload.put("excluded", null);
+
+    assertEquals("{\"included\":\"value\"}", builder.build().writeValueAsString(payload));
   }
 }

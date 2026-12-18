@@ -20,8 +20,6 @@
  */
 package com.redhat.swatch.azure.configuration;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.azure.file.AzureMarketplaceCredentials;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.context.Dependent;
@@ -30,12 +28,14 @@ import jakarta.inject.Inject;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @Dependent
 @Slf4j
 public class AzureMarketplaceCredentialsConfiguration {
 
-  @Inject ObjectMapper mapper;
+  @Inject JsonMapper mapper;
 
   @ConfigProperty(name = "AZURE_MARKETPLACE_CREDENTIALS")
   private String azureCredentialJson;
@@ -47,7 +47,7 @@ public class AzureMarketplaceCredentialsConfiguration {
   public AzureMarketplaceCredentials defaultAzureCredentials() {
     try {
       return mapper.readValue(azureCredentialJson, AzureMarketplaceCredentials.class);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       log.error("Failed to parse azure credentials json", e);
       return null;
     }

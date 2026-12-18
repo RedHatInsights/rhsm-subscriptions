@@ -20,8 +20,6 @@
  */
 package com.redhat.swatch.hbi.events.test.helpers;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostCreateUpdateEvent;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostDeleteEvent;
 import java.io.File;
@@ -33,6 +31,8 @@ import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.UUID;
 import org.apache.commons.io.FileUtils;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 public class HbiEventTestData {
 
@@ -89,16 +89,16 @@ public class HbiEventTestData {
     }
   }
 
-  public static <E> E getEvent(ObjectMapper mapper, String message, Class<E> eventClass) {
+  public static <E> E getEvent(JsonMapper mapper, String message, Class<E> eventClass) {
     try {
       return mapper.readValue(message, eventClass);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new RuntimeException("Unable to create event class from message: " + eventClass, e);
     }
   }
 
   public static HbiHostCreateUpdateEvent createTemplatedGuestCreatedEvent(
-      ObjectMapper mapper,
+      JsonMapper mapper,
       String orgId,
       UUID inventoryUuid,
       UUID subscriptionManagerId,
@@ -112,7 +112,7 @@ public class HbiEventTestData {
   }
 
   public static HbiHostDeleteEvent createTemplatedHostDeletedEvent(
-      ObjectMapper mapper,
+      JsonMapper mapper,
       String orgId,
       UUID inventoryUuid,
       String insightsId,

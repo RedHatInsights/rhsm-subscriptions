@@ -199,6 +199,7 @@
                 <java8>true</java8>
                 <dateLibrary>java8</dateLibrary>
                 <serializationLibrary>jackson</serializationLibrary>
+                <useJackson3>true</useJackson3>
                 <useBeanValidation>true</useBeanValidation>
                 <microprofileRestClientVersion>3.0</microprofileRestClientVersion>
                 <useJakartaEE>true</useJakartaEE>

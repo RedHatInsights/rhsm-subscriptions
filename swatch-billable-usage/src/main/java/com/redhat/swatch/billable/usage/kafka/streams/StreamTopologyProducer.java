@@ -22,7 +22,6 @@ package com.redhat.swatch.billable.usage.kafka.streams;
 
 import static java.util.Optional.ofNullable;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.configuration.registry.MetricId;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Meter.MeterProvider;
@@ -48,6 +47,7 @@ import org.candlepin.subscriptions.billable.usage.BillableUsage;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregateKey;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregateLogger;
+import tools.jackson.databind.json.JsonMapper;
 
 @ApplicationScoped
 @Slf4j
@@ -58,15 +58,15 @@ public class StreamTopologyProducer {
       "swatch_billable_usage_total_aggregated";
 
   private final BillableUsageAggregationStreamProperties properties;
-  private final ObjectMapper objectMapper;
+  private final JsonMapper jsonMapper;
   private final MeterProvider<Counter> usageTotalAggregatedCounter;
 
   public StreamTopologyProducer(
       BillableUsageAggregationStreamProperties properties,
-      ObjectMapper objectMapper,
+      JsonMapper jsonMapper,
       MeterRegistry meterRegistry) {
     this.properties = properties;
-    this.objectMapper = objectMapper;
+    this.jsonMapper = jsonMapper;
     this.usageTotalAggregatedCounter =
         Counter.builder(USAGE_TOTAL_AGGREGATED_METRIC).withRegistry(meterRegistry);
   }
@@ -76,11 +76,11 @@ public class StreamTopologyProducer {
     StreamsBuilder builder = new StreamsBuilder();
 
     ObjectMapperSerde<BillableUsage> billableUsageSerde =
-        new ObjectMapperSerde<>(BillableUsage.class, objectMapper);
+        new ObjectMapperSerde<>(BillableUsage.class, jsonMapper);
     ObjectMapperSerde<BillableUsageAggregateKey> aggregationKeySerde =
-        new ObjectMapperSerde<>(BillableUsageAggregateKey.class, objectMapper);
+        new ObjectMapperSerde<>(BillableUsageAggregateKey.class, jsonMapper);
     ObjectMapperSerde<BillableUsageAggregate> aggregationSerde =
-        new ObjectMapperSerde<>(BillableUsageAggregate.class, objectMapper);
+        new ObjectMapperSerde<>(BillableUsageAggregate.class, jsonMapper);
 
     builder.stream(
             properties.getBillableUsageTopicName(),

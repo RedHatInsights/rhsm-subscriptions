@@ -22,12 +22,12 @@ package api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.component.tests.api.WiremockService;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 public class AzureWiremockService extends WiremockService {
 
@@ -142,7 +142,7 @@ public class AzureWiremockService extends WiremockService {
         given().when().get("/__admin/requests").then().statusCode(200).extract().response();
 
     try {
-      ObjectMapper objectMapper = new ObjectMapper();
+      JsonMapper objectMapper = JsonMapper.builder().build();
       JsonNode responseJson = objectMapper.readTree(response.getBody().asString());
       JsonNode requests = responseJson.get("requests");
 
@@ -229,7 +229,7 @@ public class AzureWiremockService extends WiremockService {
         given().when().get("/__admin/requests").then().statusCode(200).extract().response();
 
     try {
-      ObjectMapper objectMapper = new ObjectMapper();
+      JsonMapper objectMapper = JsonMapper.builder().build();
       JsonNode responseJson = objectMapper.readTree(response.getBody().asString());
       JsonNode requests = responseJson.get("requests");
 

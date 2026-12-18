@@ -24,15 +24,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jboss.logmanager.ExtLogRecord;
 import org.jboss.logmanager.Level;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class LoggingFileJsonFormatterTest {
 
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   @Test
   void emitsFlatJsonWithoutDefaultFields() throws Exception {
@@ -42,7 +42,7 @@ class LoggingFileJsonFormatterTest {
 
     JsonNode node = MAPPER.readTree(new LoggingFileJsonFormatter().format(record));
 
-    assertEquals(2, countFields(node));
+    assertEquals(2, node.propertyNames().size());
     assertTrue(node.has("message"));
     assertTrue(node.has("severity"));
     assertEquals("INFO", node.get("severity").asText());
@@ -63,15 +63,5 @@ class LoggingFileJsonFormatterTest {
     assertTrue(node.has("properties"));
     assertEquals("abc123", node.get("properties").get("traceId").asText());
     assertEquals("WARN", node.get("severity").asText());
-  }
-
-  private static long countFields(JsonNode node) {
-    long count = 0;
-    var fields = node.fieldNames();
-    while (fields.hasNext()) {
-      fields.next();
-      count++;
-    }
-    return count;
   }
 }

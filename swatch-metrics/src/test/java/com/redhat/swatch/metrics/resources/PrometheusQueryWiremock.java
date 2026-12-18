@@ -32,20 +32,19 @@ import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
 import static org.junit.jupiter.api.Assertions.fail;
 import static wiremock.com.google.common.net.HttpHeaders.CONTENT_TYPE;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.redhat.swatch.clients.prometheus.api.model.QueryResult;
 import com.redhat.swatch.clients.prometheus.api.model.ResultType;
 import com.redhat.swatch.clients.prometheus.api.model.StatusType;
-import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.UUID;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 
 public class PrometheusQueryWiremock {
 
@@ -58,7 +57,7 @@ public class PrometheusQueryWiremock {
   private static final String STEP_PARAM = "step";
   private static final String TIME_PARAM = "time";
   private static final String STEP_PREFIX = "STEP_";
-  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final JsonMapper objectMapper;
 
   private final WireMockServer wireMockServer;
 
@@ -70,7 +69,7 @@ public class PrometheusQueryWiremock {
     SimpleModule module = new SimpleModule();
     module.addSerializer(StatusType.class, new ToStringEnumSerializer());
     module.addSerializer(ResultType.class, new ToStringEnumSerializer());
-    this.objectMapper.registerModule(module);
+    this.objectMapper = JsonMapper.builder().addModule(module).build();
   }
 
   public void stubQuery(
@@ -159,17 +158,17 @@ public class PrometheusQueryWiremock {
   private String toJson(Object object) {
     try {
       return objectMapper.writeValueAsString(object);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       fail("Fail to serialize the query result object", e);
       return null;
     }
   }
 
-  private static final class ToStringEnumSerializer extends JsonSerializer<Enum> {
+  private static final class ToStringEnumSerializer extends ValueSerializer<Enum> {
 
     @Override
-    public void serialize(Enum value, JsonGenerator gen, SerializerProvider serializers)
-        throws IOException {
+    public void serialize(Enum value, JsonGenerator gen, SerializationContext context)
+        throws JacksonException {
       gen.writeString(value.toString());
     }
   }

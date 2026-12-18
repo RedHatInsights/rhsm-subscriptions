@@ -30,7 +30,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.kessel.KesselAuthorizationClient;
 import com.redhat.swatch.kessel.KesselClientConfig;
 import com.redhat.swatch.kessel.KesselMetricsRecorder;
@@ -52,6 +51,7 @@ import org.project_kessel.api.inventory.v1beta2.Allowed;
 import org.project_kessel.api.inventory.v1beta2.CheckRequest;
 import org.project_kessel.api.inventory.v1beta2.CheckResponse;
 import org.project_kessel.api.inventory.v1beta2.KesselInventoryServiceGrpc.KesselInventoryServiceBlockingStub;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class KesselAuthorizationServiceTest {
@@ -73,7 +73,7 @@ class KesselAuthorizationServiceTest {
     service = new KesselAuthorizationService(client);
 
     identityFactory = new RhIdentityPrincipalFactory();
-    identityFactory.mapper = new ObjectMapper();
+    identityFactory.mapper = JsonMapper.builder().build();
   }
 
   private SwatchKesselApi testClient() {

@@ -42,7 +42,6 @@ import com.redhat.swatch.contract.test.resources.InMemoryMessageBrokerKafkaResou
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.smallrye.mutiny.Uni;
 import io.smallrye.reactive.messaging.memory.InMemoryConnector;
 import io.smallrye.reactive.messaging.memory.InMemorySource;
 import jakarta.enterprise.inject.Any;
@@ -71,7 +70,6 @@ class TallySnapshotSummaryConsumerTest {
   @BeforeEach
   public void setup() {
     tallyInChannel = connector.source(Channels.TALLY_IN);
-    when(utilizationProducer.send(any())).thenReturn(Uni.createFrom().voidItem());
   }
 
   @Test
@@ -470,7 +468,7 @@ class TallySnapshotSummaryConsumerTest {
     Awaitility.await()
         .untilAsserted(() -> {
           verify(utilizationProducer)
-              .send(
+              .sendAndAwait(
                   argThat(summaries -> {
                     assertEquals(
                         expectedCount,
@@ -483,7 +481,7 @@ class TallySnapshotSummaryConsumerTest {
 
   private void thenUtilizationSummaryHasSubscriptionFound(boolean expectedSubscriptionFound) {
     verify(utilizationProducer)
-        .send(
+        .sendAndAwait(
             argThat(summaries -> {
               assertFalse(summaries.isEmpty(), "At least one utilization summary should be sent");
               UtilizationSummary first = summaries.get(0);
@@ -500,7 +498,7 @@ class TallySnapshotSummaryConsumerTest {
 
   private void thenUtilizationSummaryHasProductId(String expectedProductId) {
     verify(utilizationProducer)
-        .send(
+        .sendAndAwait(
             argThat(summaries -> {
               assertFalse(summaries.isEmpty(), "At least one utilization summary should be sent");
               UtilizationSummary first = summaries.get(0);

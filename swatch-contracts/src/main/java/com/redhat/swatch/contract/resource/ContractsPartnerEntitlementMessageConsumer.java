@@ -22,8 +22,6 @@ package com.redhat.swatch.contract.resource;
 
 import static com.redhat.swatch.contract.config.Channels.CONTRACTS_FROM_GATEWAY;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.contract.model.PartnerEntitlementsRequest;
 import com.redhat.swatch.contract.openapi.model.PartnerEntitlementContract;
 import com.redhat.swatch.contract.service.ContractService;
@@ -32,17 +30,19 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @ApplicationScoped
 @Slf4j
 public class ContractsPartnerEntitlementMessageConsumer {
 
-  @Inject ObjectMapper mapper;
+  @Inject JsonMapper mapper;
   @Inject ContractService service;
 
   @Blocking
   @Incoming(CONTRACTS_FROM_GATEWAY)
-  public void consumeMessage(String dtoContract) throws JsonProcessingException {
+  public void consumeMessage(String dtoContract) throws JacksonException {
     log.debug("IT Partner Kafka consumer was called");
     if (dtoContract == null) {
       return;
@@ -50,13 +50,13 @@ public class ContractsPartnerEntitlementMessageConsumer {
     consumeContract(dtoContract);
   }
 
-  public void consumeContract(String dtoContract) throws JsonProcessingException {
+  public void consumeContract(String dtoContract) throws JacksonException {
     log.info(dtoContract);
 
     PartnerEntitlementContract contract;
     try {
       contract = mapper.readValue(dtoContract, PartnerEntitlementContract.class);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       log.warn("Unable to read IT Partner Kafka message from JSON.", e);
       throw e;
     }

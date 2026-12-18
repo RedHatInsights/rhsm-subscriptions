@@ -22,11 +22,13 @@ package com.redhat.swatch.hbi.events.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityExistsException;
 import jakarta.transaction.Transactional;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -34,7 +36,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -178,15 +179,18 @@ class HbiHostRelationshipRepositoryTest {
   @Test
   @Transactional
   void testInventoryIdCanNotExistBetweenTwoOrgs() {
-    assertThrows(
-        ConstraintViolationException.class,
-        () -> {
-          HbiHostRelationship rel = createRelationship("org2", hypervisor.getInventoryId());
-          repository.persist(rel);
-          // Because the test function declares the transaction, the flush call will
-          // trigger the exception instead of the persist call.
-          repository.flush();
-        });
+    EntityExistsException exception =
+        assertThrows(
+            EntityExistsException.class,
+            () -> {
+              HbiHostRelationship rel = createRelationship("org2", hypervisor.getInventoryId());
+              repository.persist(rel);
+              // Because the test function declares the transaction, the flush call will
+              // trigger the exception instead of the persist call.
+              repository.flush();
+            });
+    assertInstanceOf(
+        org.hibernate.exception.ConstraintViolationException.class, exception.getCause());
   }
 
   @Test
