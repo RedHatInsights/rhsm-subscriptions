@@ -47,8 +47,26 @@ public class HbiEventResolutionStrategy implements EventResolutionStrategy {
 
   @Override
   public List<EventRecord> resolve(List<Event> events) {
+    List<Event> hbiEvents =
+        events.stream()
+            .filter(e -> {
+              if (!supports(e)) {
+                log.warn(
+                    "HbiEventResolutionStrategy received non-HBI event: serviceType={}, eventId={}",
+                    e.getServiceType(),
+                    e.getEventId());
+                return false;
+              }
+              return true;
+            })
+            .toList();
+
+    if (hbiEvents.isEmpty()) {
+      return List.of();
+    }
+
     Set<EventKey> incomingKeys =
-        events.stream().map(EventKey::fromEvent).collect(Collectors.toSet());
+        hbiEvents.stream().map(EventKey::fromEvent).collect(Collectors.toSet());
 
     Set<EventKey> existingKeys =
         eventRecordRepository.findConflictingEvents(incomingKeys).stream()
@@ -57,7 +75,7 @@ public class HbiEventResolutionStrategy implements EventResolutionStrategy {
             .map(EventKey::fromEvent)
             .collect(Collectors.toSet());
 
-    return events.stream()
+    return hbiEvents.stream()
         .filter(event -> {
           if (existingKeys.contains(EventKey.fromEvent(event))) {
             log.debug("Skipping already-persisted HBI event: eventId={}", event.getEventId());

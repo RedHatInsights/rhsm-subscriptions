@@ -93,9 +93,10 @@ public class EventNormalizer {
         !measurements.isEmpty()
             && measurements.stream()
                 .allMatch(m -> m.getProductTag() != null && !m.getProductTag().isBlank());
-    // Skipping the flattening if it has already happened
+    // Skipping the flattening if it has already happened but separating the measurements into
+    // different events
     if (measurementsAlreadyTagged) {
-      return List.of(event);
+      return measurements.stream().map(m -> create(event, m.getProductTag(), m)).toList();
     }
 
     Set<String> tags = Objects.isNull(event.getProductTag()) ? Set.of() : event.getProductTag();
@@ -118,7 +119,7 @@ public class EventNormalizer {
   }
 
   public Event normalizeEvent(Event event) {
-    if (!Objects.equals(event.getServiceType(), "HBI_HOST")) {
+    if (!"HBI_HOST".equalsIgnoreCase(event.getServiceType())) {
       // Truncate timestamp to the beginning of the hour
       if (event.getTimestamp() != null) {
         event.setTimestamp(

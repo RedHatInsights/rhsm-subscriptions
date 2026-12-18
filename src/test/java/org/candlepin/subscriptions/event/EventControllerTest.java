@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.candlepin.subscriptions.configuration.FeatureFlags;
 import org.candlepin.subscriptions.db.EventRecordRepository;
 import org.candlepin.subscriptions.db.model.EventRecord;
 import org.candlepin.subscriptions.db.model.config.OptInType;
@@ -79,6 +80,8 @@ class EventControllerTest {
   @MockitoBean private OptInController optInController;
   @MockitoSpyBean private EventNormalizer eventNormalizer;
   @MockitoSpyBean private EventConflictResolver eventConflictResolver;
+  @MockitoBean private UsageEventProducer usageEventProducer;
+  @MockitoBean private FeatureFlags featureFlags;
   @Captor private ArgumentCaptor<Collection<EventRecord>> eventsSaved;
   @Autowired private MeterRegistry meterRegistry;
   @Autowired private EventController eventController;
@@ -865,6 +868,25 @@ class EventControllerTest {
 
     verify(eventRecordRepository).saveAll(any());
     verify(eventConflictResolver).resolveIncomingEventsWithStrategies(any());
+  }
+
+  @Test
+  void produceUsageEventsCalledWhenFlagEnabled() {
+    when(featureFlags.isEnabled(FeatureFlags.ENABLE_EVENT_DRIVEN_TALLY)).thenReturn(true);
+    when(eventRecordRepository.saveAll(any())).thenReturn(List.of());
+
+    eventController.persistServiceInstances(List.of(eventRecord1));
+
+    verify(usageEventProducer).produceUsageEvents(any());
+  }
+
+  @Test
+  void produceUsageEventsNotCalledWhenFlagDisabled() {
+    when(featureFlags.isEnabled(FeatureFlags.ENABLE_EVENT_DRIVEN_TALLY)).thenReturn(false);
+
+    eventController.persistServiceInstances(List.of(eventRecord1));
+
+    verify(usageEventProducer, never()).produceUsageEvents(any());
   }
 
   private Optional<Meter> getIngestedUsageMetric(
