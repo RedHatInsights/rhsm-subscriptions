@@ -150,6 +150,18 @@ class BillableUsageStatusConsumerTest {
   }
 
   @Test
+  void testWhenUsageThatFailedWithInvalidLicenseThenUsageSetFailed() {
+    var existingRemittance = givenExistingRemittance();
+    var message =
+        createBillableUsageAggregate(
+            Status.FAILED, ErrorCode.MARKETPLACE_INVALID_LICENSE, null, existingRemittance);
+    whenSendResponse(message);
+    Awaitility.await()
+        .untilAsserted(
+            () -> verifyUpdateForFailure(RemittanceErrorCode.MARKETPLACE_INVALID_LICENSE));
+  }
+
+  @Test
   void testWhenConsumeSuccessStatusThenExistingFailedRemittanceNotUpdated() {
     var existingRemittance = givenExistingRemittance();
     var failedMessage =

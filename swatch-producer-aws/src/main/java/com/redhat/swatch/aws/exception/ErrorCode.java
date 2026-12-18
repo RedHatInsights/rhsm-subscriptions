@@ -37,7 +37,8 @@ public enum ErrorCode {
   SUBSCRIPTION_MISSING_BILLING_ACCOUNT_ID(
       1012, "Subscription missing billingAccountId required for customerAwsAccountId"),
   AWS_THROTTLING_ERROR(1011, "AWS throttling error"),
-  AWS_USAGE_NOT_ACCEPTED(1013, "AWS returned non-Success status for usage record");
+  AWS_USAGE_NOT_ACCEPTED(1013, "AWS returned non-Success status for usage record"),
+  AWS_INVALID_LICENSE(1014, "AWS license is invalid, inactive, or does not match the product");
 
   private static final String CODE_PREFIX = "SWATCHAWS";
 
