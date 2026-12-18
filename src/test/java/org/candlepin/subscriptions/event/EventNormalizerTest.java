@@ -516,6 +516,63 @@ class EventNormalizerTest {
     assertTrue(normalizer.flattenEventUsage(event).isEmpty());
   }
 
+  @Test
+  void flattenEventUsageStampsProductTagOnMeasurement() {
+    Event event = createEvent();
+    event.setProductTag(Set.of("OpenShift-dedicated-metrics"));
+    event.setMeasurements(List.of(createMeasurement(CORES, 8.0)));
+
+    List<Event> flattened = normalizer.flattenEventUsage(event);
+
+    assertEquals(1, flattened.size());
+    assertEquals(
+        "OpenShift-dedicated-metrics",
+        flattened.getFirst().getMeasurements().getFirst().getProductTag());
+  }
+
+  @Test
+  void flattenEventUsageStampsCorrectTagPerEventWhenMultipleTags() {
+    // Both tags support Cores, so we get 2 events — each measurement should carry its own tag
+    Event event = createEvent();
+    event.setProductTag(Set.of("OpenShift-metrics", "OpenShift-dedicated-metrics"));
+    event.setMeasurements(List.of(createMeasurement(CORES, 8.0)));
+
+    List<Event> flattened = normalizer.flattenEventUsage(event);
+
+    assertEquals(2, flattened.size());
+    for (Event result : flattened) {
+      String eventTag = result.getProductTag().iterator().next();
+      assertEquals(
+          eventTag,
+          result.getMeasurements().getFirst().getProductTag(),
+          "Measurement productTag should match the event's tag");
+    }
+  }
+
+  @Test
+  void normalizeEventSkipsTimestampTruncationForHbiEvent() {
+    Event event = createEvent();
+    event.setServiceType("HBI_HOST");
+    event.setTimestamp(OffsetDateTime.parse("2026-07-01T12:34:09.804078Z"));
+
+    Event result = normalizer.normalizeEvent(event);
+
+    assertEquals(OffsetDateTime.parse("2026-07-01T12:34:09.804078Z"), result.getTimestamp());
+  }
+
+  @Test
+  void normalizeEventSkipsPaygoFilteringForHbiEvent() {
+    Event event = createEvent();
+    event.setServiceType("HBI_HOST");
+    event.setProductTag(Set.of("rhel-for-x86-els-unconverted"));
+    event.setMeasurements(List.of(createMeasurement(SOCKETS, 2.0)));
+
+    Event result = normalizer.normalizeEvent(event);
+
+    assertTrue(result.getProductTag().contains("rhel-for-x86-els-unconverted"));
+    assertEquals(1, result.getMeasurements().size());
+  }
+
   // Helper methods
 
   private Event createEvent() {

@@ -33,7 +33,6 @@ import org.candlepin.subscriptions.db.EventRecordRepository;
 import org.candlepin.subscriptions.db.model.EventKey;
 import org.candlepin.subscriptions.db.model.EventRecord;
 import org.candlepin.subscriptions.json.Event;
-import org.candlepin.subscriptions.json.Event.AmendmentType;
 import org.candlepin.subscriptions.json.Measurement;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -78,71 +77,29 @@ public class EventConflictResolver {
   private final EventRecordRepository eventRecordRepository;
   private final ResolvedEventMapper resolvedEventMapper;
   private final EventNormalizer normalizer;
+  private final List<EventResolutionStrategy> strategies;
 
   @Autowired
   public EventConflictResolver(
-      EventRecordRepository eventRecordRepository, ResolvedEventMapper resolvedEventMapper) {
+      EventRecordRepository eventRecordRepository,
+      ResolvedEventMapper resolvedEventMapper,
+      List<EventResolutionStrategy> strategies) {
     this.eventRecordRepository = eventRecordRepository;
     this.resolvedEventMapper = resolvedEventMapper;
     this.normalizer = new EventNormalizer(resolvedEventMapper);
+    this.strategies = strategies;
   }
 
-  public List<EventRecord> resolveIncomingEvents(List<Event> incomingEvents) {
-    log.info("Resolving existing events for incoming batch.");
-    Map<EventKey, List<Event>> eventsToResolve =
-        incomingEvents.stream()
-            .flatMap(event -> normalizer.flattenEventUsage(event).stream())
-            .collect(
-                Collectors.groupingBy(
-                    EventKey::fromEvent, LinkedHashMap::new, Collectors.toList()));
-    Map<EventKey, List<Event>> allConflicting = getConflictingEvents(eventsToResolve.keySet());
-
-    // Resolve any conflicting events.
-    List<EventRecord> resolvedEvents = new ArrayList<>();
-    eventsToResolve.forEach((key, eventList) -> {
-      UsageConflictTracker tracker =
-          new UsageConflictTracker(allConflicting.getOrDefault(key, List.of()));
-      eventList.forEach(event -> {
-        // Each event should only have a single conflict key since events
-        // were normalized by (tag,measurement).
-        UsageConflictKey conflictKey = tracker.getConflictKeyForEvent(event);
-        List<Event> newlyResolvedEvents = new ArrayList<>();
-        if (tracker.contains(conflictKey)) {
-          Event conflictingEvent = tracker.getLatest(conflictKey);
-          Measurement conflictingMeasurement =
-              findMeasurement(conflictingEvent, conflictKey.getMetricId());
-
-          if (!amendmentRequired(event, conflictingEvent, conflictKey.getMetricId())) {
-            log.debug(
-                "The incoming event does not require amendments for {}: {}",
-                conflictKey.getMetricId(),
-                event);
-            return;
-          }
-
-          Event deductionEvent = createRecordFrom(conflictingEvent);
-          deductionEvent.setProductTag(Set.of(conflictKey.getProductTag()));
-          deductionEvent.setAmendmentType(AmendmentType.DEDUCTION);
-          Measurement measurement =
-              new Measurement()
-                  .withMetricId(conflictingMeasurement.getMetricId())
-                  .withValue(conflictingMeasurement.getValue() * -1);
-          deductionEvent.setMeasurements(List.of(measurement));
-          newlyResolvedEvents.add(deductionEvent);
-        }
-
-        newlyResolvedEvents.add(event);
-        allConflicting.putIfAbsent(key, new ArrayList<>());
-        allConflicting.get(key).addAll(newlyResolvedEvents);
-        resolvedEvents.addAll(newlyResolvedEvents.stream().map(EventRecord::new).toList());
-        tracker.track(event);
-      });
-    });
-    log.info(
-        "Finishing resolving events for incoming batch. In={} Resolved={}",
-        incomingEvents.size(),
-        resolvedEvents.size());
-    return resolvedEvents;
+  public List<EventRecord> resolveIncomingEventsWithStrategies(List<Event> incomingEvents) {
+    List<EventRecord> result = new ArrayList<>();
+    for (EventResolutionStrategy strategy : strategies) {
+      // Sort the events by the conflict resolution strategy
+      List<Event> strategyEvents = incomingEvents.stream().filter(strategy::supports).toList();
+      if (!strategyEvents.isEmpty()) {
+        result.addAll(strategy.resolve(strategyEvents));
+      }
+    }
+    return result;
   }
 
   private Map<EventKey, List<Event>> getConflictingEvents(Set<EventKey> eventKeys) {

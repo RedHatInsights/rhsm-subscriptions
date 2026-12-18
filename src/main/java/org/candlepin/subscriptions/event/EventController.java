@@ -42,6 +42,7 @@ import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.candlepin.subscriptions.configuration.FeatureFlags;
 import org.candlepin.subscriptions.db.EventRecordRepository;
 import org.candlepin.subscriptions.db.model.EventRecord;
 import org.candlepin.subscriptions.db.model.config.OptInType;
@@ -68,6 +69,8 @@ public class EventController {
   private final EventConflictResolver eventConflictResolver;
   private final EventNormalizer eventNormalizer;
   private final MeterRegistry meterRegistry;
+  private final UsageEventProducer usageEventProducer;
+  private final FeatureFlags featureFlags;
 
   public EventController(
       EventRecordRepository repo,
@@ -76,7 +79,9 @@ public class EventController {
       TransactionHandler transactionHandler,
       EventConflictResolver eventConflictResolver,
       EventNormalizer eventNormalizer,
-      MeterRegistry meterRegistry) {
+      MeterRegistry meterRegistry,
+      UsageEventProducer usageEventProducer,
+      FeatureFlags featureFlags) {
     this.repo = repo;
     this.objectMapper = objectMapper;
     this.optInController = optInController;
@@ -84,6 +89,8 @@ public class EventController {
     this.eventConflictResolver = eventConflictResolver;
     this.eventNormalizer = eventNormalizer;
     this.meterRegistry = meterRegistry;
+    this.usageEventProducer = usageEventProducer;
+    this.featureFlags = featureFlags;
   }
 
   /**
@@ -195,18 +202,20 @@ public class EventController {
           savedEvents.addAll(
               transactionHandler.runInNewTransaction(() ->
                   repo.saveAll(
-                      eventConflictResolver.resolveIncomingEvents(List.of(indexedPair.getKey())))));
+                      eventConflictResolver.resolveIncomingEventsWithStrategies(
+                          List.of(indexedPair.getKey())))));
         } catch (Exception individualSaveException) {
           log.warn(
               "Failed to save individual event record: {} with error {}.",
               indexedPair.getKey(),
               ExceptionUtils.getStackTrace(individualSaveException));
-          throw new BatchListenerFailedException(
-              individualSaveException.getMessage(), indexedPair.getValue());
         }
       });
     }
 
+    if (featureFlags.isEnabled(FeatureFlags.ENABLE_EVENT_DRIVEN_TALLY)) {
+      usageEventProducer.produceUsageEvents(savedEvents);
+    }
     // create the ingested usage metrics for created events
     updateIngestedUsage(savedEvents);
 
@@ -222,7 +231,7 @@ public class EventController {
   }
 
   public List<EventRecord> resolveEventConflicts(List<Event> toResolve) {
-    return eventConflictResolver.resolveIncomingEvents(toResolve);
+    return eventConflictResolver.resolveIncomingEventsWithStrategies(toResolve);
   }
 
   private ServiceInstancesResult parseServiceInstancesResult(List<String> eventJsonList) {
@@ -250,21 +259,30 @@ public class EventController {
   }
 
   private Optional<Event> processEvent(Event eventToProcess) {
+    boolean isHbiEvent = "HBI_HOST".equalsIgnoreCase(eventToProcess.getServiceType());
+
+    if (isHbiEvent) {
+      // HBI events bypass product tag validation — isValidProductTag only matches
+      // PAYG-eligible tags, but HBI events carry traditional (non-PAYG) RHEL tags.
+      if (!isValidInstanceId(eventToProcess) || !isValidMeasurement(eventToProcess)) {
+        log.warn(ErrorCode.INVALID_EVENT_CONSUMER_ERROR.toString(), eventToProcess);
+        return Optional.empty();
+      }
+      // An org that has not been opted-in will not get tallied nightly, so there is no reason
+      // to further process and store the event.
+      if (!optInController.isOptedIn(eventToProcess.getOrgId())) {
+        log.debug("Skipping HBI event because the org was not opted-in");
+        return Optional.empty();
+      }
+      return Optional.of(eventToProcess);
+    }
+
     if (!validateServiceInstanceEvent(eventToProcess)) {
       log.warn(ErrorCode.INVALID_EVENT_CONSUMER_ERROR.toString(), eventToProcess);
       return Optional.empty();
     }
 
-    // Events coming from HBI must be checked to ensure that the org is opted in.
-    // An org that has not been opted-in will not get tallied nightly, so there is no reason
-    // to further process and store the event.
-    boolean isHbiEvent = "HBI_HOST".equalsIgnoreCase(eventToProcess.getServiceType());
-    if (isHbiEvent && !optInController.isOptedIn(eventToProcess.getOrgId())) {
-      log.debug("Skipping HBI event because the org was not opted-in");
-      return Optional.empty();
-    }
-
-    if (StringUtils.hasText(eventToProcess.getOrgId()) && !isHbiEvent) {
+    if (StringUtils.hasText(eventToProcess.getOrgId())) {
       log.debug(
           "Ensuring orgId={} has been set up for syncing/reporting.", eventToProcess.getOrgId());
       ensureOptIn(eventToProcess.getOrgId());
