@@ -19,6 +19,7 @@
   </properties>
 
   <dependencies>
+    <!-- SWATCH-6228: Migrate this Jackson 2 dependency to Jackson 3. -->
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>

@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.kessel.KesselClientConfig;
 import com.redhat.swatch.kessel.KesselMetricsRecorder;
 import com.redhat.swatch.kessel.SwatchKesselApi;
@@ -36,6 +35,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.project_kessel.api.inventory.v1beta2.Allowed;
+import tools.jackson.databind.json.JsonMapper;
 
 class MockKesselServerTest {
 
@@ -66,7 +66,7 @@ class MockKesselServerTest {
     service = new KesselAuthorizationService(client);
 
     identityFactory = new RhIdentityPrincipalFactory();
-    identityFactory.mapper = new ObjectMapper();
+    identityFactory.mapper = JsonMapper.builder().build();
   }
 
   @AfterEach

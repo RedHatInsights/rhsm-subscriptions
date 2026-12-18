@@ -25,7 +25,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.getunleash.Unleash;
 import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.identity.AuthenticationRequestContext;
@@ -41,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class KesselRolesAugmentorTest {
@@ -60,7 +60,7 @@ class KesselRolesAugmentorTest {
     augmentor.kesselService = kesselService;
 
     identityFactory = new RhIdentityPrincipalFactory();
-    identityFactory.mapper = new ObjectMapper();
+    identityFactory.mapper = JsonMapper.builder().build();
   }
 
   private QuarkusSecurityIdentity securityIdentityForRhIdentityJson(String json) {

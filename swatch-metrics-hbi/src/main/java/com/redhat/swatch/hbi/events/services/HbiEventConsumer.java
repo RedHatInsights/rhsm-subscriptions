@@ -23,8 +23,6 @@ package com.redhat.swatch.hbi.events.services;
 import static com.redhat.swatch.hbi.events.HbiEventConstants.EVENTS_METRIC;
 import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_IN;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.faulttolerance.api.RetryWithExponentialBackoff;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiEvent;
 import com.redhat.swatch.hbi.events.exception.UnrecoverableMessageProcessingException;
@@ -42,6 +40,8 @@ import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.candlepin.subscriptions.json.Event;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
 @ApplicationScoped
@@ -51,13 +51,13 @@ public class HbiEventConsumer {
   public static final String COUNTER_EVENTS_METRIC = EVENTS_METRIC + ".counter";
 
   private final HbiEventProcessor hbiEventProcessor;
-  private final ObjectMapper objectMapper;
+  private final JsonMapper objectMapper;
   private final MeterProvider<Counter> eventCounter;
   private final HbiEventOutboxRepository outboxRepository;
 
   public HbiEventConsumer(
       HbiEventProcessor hbiEventProcessor,
-      ObjectMapper objectMapper,
+      JsonMapper objectMapper,
       MeterRegistry meterRegistry,
       HbiEventOutboxRepository outboxRepository) {
     this.hbiEventProcessor = hbiEventProcessor;
@@ -109,7 +109,7 @@ public class HbiEventConsumer {
       String eventString;
       try {
         eventString = objectMapper.writeValueAsString(hbiEvent);
-      } catch (JsonProcessingException e) {
+      } catch (JacksonException e) {
         // Just log the object via toString if serialization fails.
         eventString = hbiEvent.toString();
       }

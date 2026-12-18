@@ -20,9 +20,6 @@
  */
 package com.redhat.swatch.metrics.service.prometheus;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
 import com.redhat.swatch.clients.prometheus.api.model.QueryResultDataResultInner;
 import com.redhat.swatch.clients.prometheus.api.model.ResultType;
 import com.redhat.swatch.clients.prometheus.api.model.StatusType;
@@ -43,6 +40,10 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Wraps prometheus specific API calls to make them more application specific. */
 @Slf4j
@@ -57,13 +58,15 @@ public class PrometheusService {
 
   private final QueryApi queryApi;
   private final QueryRangeApi queryRangeApi;
-  private final JsonFactory factory;
+  private final JsonMapper jsonMapper;
 
   public PrometheusService(
-      @RestClient QueryApi queryApi, @RestClient QueryRangeApi queryRangeApi, JsonFactory factory) {
+      @RestClient QueryApi queryApi,
+      @RestClient QueryRangeApi queryRangeApi,
+      JsonMapper jsonMapper) {
     this.queryApi = queryApi;
     this.queryRangeApi = queryRangeApi;
-    this.factory = factory;
+    this.jsonMapper = jsonMapper;
   }
 
   public QuerySummaryResult runRangeQuery(
@@ -145,19 +148,19 @@ public class PrometheusService {
     }
 
     var builder = QuerySummaryResult.builder();
-    try (JsonParser parser = factory.createParser(data)) {
+    try (JsonParser parser = jsonMapper.createParser(data)) {
       while (isNot(parser.nextToken(), JsonToken.END_OBJECT)) {
-        if (JSON_PROPERTY_STATUS.equals(parser.getCurrentName())) {
+        if (JSON_PROPERTY_STATUS.equals(parser.currentName())) {
           set(parser, StatusType::fromValue, builder::status);
-        } else if (JSON_PROPERTY_ERROR_TYPE.equals(parser.getCurrentName())) {
+        } else if (JSON_PROPERTY_ERROR_TYPE.equals(parser.currentName())) {
           set(parser, builder::errorType);
-        } else if (JSON_PROPERTY_ERROR.equals(parser.getCurrentName())) {
+        } else if (JSON_PROPERTY_ERROR.equals(parser.currentName())) {
           set(parser, builder::error);
-        } else if (JSON_PROPERTY_DATA.equals(parser.getCurrentName())) {
+        } else if (JSON_PROPERTY_DATA.equals(parser.currentName())) {
           parseQueryData(parser, builder, itemConsumer);
         }
       }
-    } catch (IOException ex) {
+    } catch (JacksonException ex) {
       throw new ExternalServiceException(
           ErrorCode.REQUEST_PROCESSING_ERROR, "Error parsing the Prometheus response", ex);
     }
@@ -182,12 +185,11 @@ public class PrometheusService {
   private void parseQueryData(
       JsonParser parser,
       QuerySummaryResult.QuerySummaryResultBuilder builder,
-      Consumer<QueryResultDataResultInner> itemConsumer)
-      throws IOException {
+      Consumer<QueryResultDataResultInner> itemConsumer) {
     while (isNot(parser.nextToken(), JsonToken.END_OBJECT)) {
-      if (JSON_PROPERTY_RESULT_TYPE.equals(parser.getCurrentName())) {
+      if (JSON_PROPERTY_RESULT_TYPE.equals(parser.currentName())) {
         set(parser, ResultType::fromValue, builder::resultType);
-      } else if (JSON_PROPERTY_RESULT.equals(parser.getCurrentName())) {
+      } else if (JSON_PROPERTY_RESULT.equals(parser.currentName())) {
         parseDataResultArray(parser, builder, itemConsumer);
       }
     }
@@ -210,8 +212,7 @@ public class PrometheusService {
   private void parseDataResultArray(
       JsonParser parser,
       QuerySummaryResult.QuerySummaryResultBuilder builder,
-      Consumer<QueryResultDataResultInner> itemConsumer)
-      throws IOException {
+      Consumer<QueryResultDataResultInner> itemConsumer) {
     // consume the [ (START_ARRAY) symbol
     parser.nextToken();
     int numOfResults = 0;
@@ -224,13 +225,12 @@ public class PrometheusService {
     builder.numOfResults(numOfResults);
   }
 
-  private void set(JsonParser parser, Consumer<String> consumer) throws IOException {
+  private void set(JsonParser parser, Consumer<String> consumer) {
     set(parser, Function.identity(), consumer);
   }
 
-  private <T> void set(JsonParser parser, Function<String, T> transform, Consumer<T> consumer)
-      throws IOException {
-    String str = parser.nextTextValue();
+  private <T> void set(JsonParser parser, Function<String, T> transform, Consumer<T> consumer) {
+    String str = parser.nextStringValue();
     if (str != null && !str.isBlank()) {
       consumer.accept(transform.apply(str));
     }

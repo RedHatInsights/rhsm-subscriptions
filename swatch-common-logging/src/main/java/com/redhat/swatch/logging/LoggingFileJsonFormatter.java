@@ -20,14 +20,14 @@
  */
 package com.redhat.swatch.logging;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.quarkus.logging.json.runtime.JsonFormatter;
 import java.util.Map;
 import java.util.logging.Formatter;
 import org.jboss.logmanager.ExtFormatter;
 import org.jboss.logmanager.ExtLogRecord;
 import org.jboss.logmanager.formatters.PatternFormatter;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * JSON formatter for the Quarkus file log handler: {@code message}, {@code severity}, and optional
@@ -43,7 +43,7 @@ public class LoggingFileJsonFormatter extends ExtFormatter {
   private static final String MESSAGE_FORMAT =
       "%d{yyyy-MM-dd HH:mm:ss,SSS} %-5p [%c{3.}] (%t) %s%e%n";
 
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
   private static volatile Formatter messageFormatter;
 
   private String recordDelimiter = "\n";

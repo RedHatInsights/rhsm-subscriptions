@@ -21,8 +21,6 @@
 package com.redhat.swatch.billable.usage.services;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.clients.contracts.api.model.Contract;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.ArrayList;
@@ -30,6 +28,8 @@ import java.util.Comparator;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.candlepin.subscriptions.billable.usage.BillableUsage;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Audit-only BRD allocation across licensed contracts for a billing account. Emits one INFO line
@@ -39,7 +39,7 @@ import org.candlepin.subscriptions.billable.usage.BillableUsage;
 @ApplicationScoped
 public class ContractAllocationAuditService {
 
-  private static final ObjectMapper ALLOCATION_JSON = new ObjectMapper();
+  private static final JsonMapper ALLOCATION_JSON = JsonMapper.builder().build();
 
   static final Comparator<Contract> ALLOCATION_ORDER =
       Comparator.comparing(Contract::getEndDate, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -122,7 +122,7 @@ public class ContractAllocationAuditService {
     try {
       String allocationJson = ALLOCATION_JSON.writeValueAsString(payload);
       return formatAuditHeader(usage, monthToDateUsage) + " allocation=" + allocationJson;
-    } catch (JsonProcessingException exception) {
+    } catch (JacksonException exception) {
       throw new IllegalStateException("Failed to serialize contract allocation audit", exception);
     }
   }

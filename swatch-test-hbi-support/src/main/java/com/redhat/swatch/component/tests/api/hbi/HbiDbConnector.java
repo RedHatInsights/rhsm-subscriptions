@@ -20,8 +20,6 @@
  */
 package com.redhat.swatch.component.tests.api.hbi;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.component.tests.api.db.DatabaseService;
 import com.redhat.swatch.component.tests.api.hbi.HostConnector.SeededHost;
 import com.redhat.swatch.component.tests.logging.Log;
@@ -39,6 +37,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * HBI database connector - inserts hosts directly into the HBI database.
@@ -55,7 +55,7 @@ import java.util.stream.Collectors;
 public class HbiDbConnector implements HostConnector {
 
   private final DatabaseService hbiDatabase;
-  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final JsonMapper objectMapper = JsonMapper.builder().build();
   private boolean schemaVerified = false;
 
   public HbiDbConnector(DatabaseService hbiDatabase) {
@@ -380,7 +380,7 @@ public class HbiDbConnector implements HostConnector {
 
     try {
       return objectMapper.writeValueAsString(facts);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new RuntimeException("Failed to serialize facts to JSON", e);
     }
   }

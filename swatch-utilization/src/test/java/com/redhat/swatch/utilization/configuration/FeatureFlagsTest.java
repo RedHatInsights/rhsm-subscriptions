@@ -26,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.common.security.KesselRolesAugmentor;
 import com.redhat.swatch.info.InfoFeatureFlagContributor;
 import com.redhat.swatch.info.model.InfoFeatureFlag;
@@ -40,19 +39,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class FeatureFlagsTest {
 
   private static final String EVENT_TYPE = "exceeded-utilization-threshold";
-  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+  private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
   @Mock Unleash unleash;
   FeatureFlags featureFlags;
 
   @BeforeEach
   void setUp() {
-    featureFlags = new FeatureFlags(unleash, OBJECT_MAPPER);
+    featureFlags = new FeatureFlags(unleash, JSON_MAPPER);
   }
 
   @Test

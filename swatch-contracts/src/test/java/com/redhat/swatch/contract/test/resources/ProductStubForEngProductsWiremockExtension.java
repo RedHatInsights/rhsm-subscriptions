@@ -20,8 +20,6 @@
  */
 package com.redhat.swatch.contract.test.resources;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.extension.ResponseDefinitionTransformerV2;
 import com.github.tomakehurst.wiremock.http.ResponseDefinition;
@@ -37,12 +35,14 @@ import java.util.Collections;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Assertions;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
 public class ProductStubForEngProductsWiremockExtension implements ResponseDefinitionTransformerV2 {
 
   protected static final String NAME = "product-stub-for-engproducts-wiremock-extension";
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   @Override
   public String getName() {
@@ -92,7 +92,7 @@ public class ProductStubForEngProductsWiremockExtension implements ResponseDefin
   private static String writeJsonResource(EngineeringProductMap epm) {
     try {
       return MAPPER.writeValueAsString(epm);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       Assertions.fail("Failed to write JSON object to JSON response", e);
       return null;
     }

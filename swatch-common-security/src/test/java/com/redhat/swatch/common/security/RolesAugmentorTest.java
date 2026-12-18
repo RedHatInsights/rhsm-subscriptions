@@ -20,7 +20,6 @@
  */
 package com.redhat.swatch.common.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.security.AuthenticationFailedException;
 import io.quarkus.security.identity.AuthenticationRequestContext;
 import io.quarkus.security.identity.SecurityIdentity;
@@ -34,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class RolesAugmentorTest {
@@ -51,7 +51,7 @@ class RolesAugmentorTest {
     augmentor.configuration = configuration;
 
     identityFactory = new RhIdentityPrincipalFactory();
-    identityFactory.mapper = new ObjectMapper();
+    identityFactory.mapper = JsonMapper.builder().build();
   }
 
   private QuarkusSecurityIdentity securityIdentityForRhIdentityJson(String json) {

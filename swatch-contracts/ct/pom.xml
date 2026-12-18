@@ -47,7 +47,7 @@
       <artifactId>jakarta.annotation-api</artifactId>
     </dependency>
     <dependency>
-      <groupId>com.fasterxml.jackson.dataformat</groupId>
+      <groupId>tools.jackson.dataformat</groupId>
       <artifactId>jackson-dataformat-xml</artifactId>
     </dependency>
     <dependency>
@@ -132,6 +132,7 @@
           <generateSupportingFiles>false</generateSupportingFiles>
           <configOptions>
             <serializationLibrary>jackson</serializationLibrary>
+            <useJackson3>true</useJackson3>
             <useJakartaEe>true</useJakartaEe>
             <dateLibrary>java8</dateLibrary>
             <hideGenerationTimestamp>true</hideGenerationTimestamp>

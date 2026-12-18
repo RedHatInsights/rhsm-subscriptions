@@ -15,42 +15,17 @@
   <packaging>pom</packaging>
 
   <properties>
-    <hibernate-jpamodelgen.version>${hibernate-orm.version}</hibernate-jpamodelgen.version>
+    <hibernate-jpamodelgen.version>8.0.0.CR2</hibernate-jpamodelgen.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
-
-      <!-- CVE-2026-89425 is fixed in jackson-core 2.22.3. -->
-      <dependency>
-        <groupId>com.fasterxml.jackson.core</groupId>
-        <artifactId>jackson-core</artifactId>
-        <version>${jackson.version}</version>
-      </dependency>
-
       <dependency>
         <groupId>io.quarkus</groupId>
         <artifactId>quarkus-bom</artifactId>
         <version>${quarkus.platform.version}</version>
         <type>pom</type>
         <scope>import</scope>
-      </dependency>
-
-      <!-- Align only Hibernate ORM artifacts on the CVE-2026-77874-fixed release. -->
-      <dependency>
-        <groupId>org.hibernate.orm</groupId>
-        <artifactId>hibernate-core</artifactId>
-        <version>${hibernate-orm.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.hibernate.orm</groupId>
-        <artifactId>hibernate-graalvm</artifactId>
-        <version>${hibernate-orm.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.hibernate.orm</groupId>
-        <artifactId>hibernate-jcache</artifactId>
-        <version>${hibernate-orm.version}</version>
       </dependency>
 
       <dependency>
@@ -134,11 +109,6 @@
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>jakarta.persistence</groupId>
-        <artifactId>jakarta.persistence-api</artifactId>
-        <version>${jakarta.persistence-api.version}</version>
-      </dependency>
-      <dependency>
         <groupId>com.redhat.cloud.common</groupId>
         <artifactId>clowder-quarkus-config-source</artifactId>
         <version>2.15.0</version>
@@ -151,7 +121,7 @@
       <dependency>
         <groupId>io.quarkiverse.unleash</groupId>
         <artifactId>quarkus-unleash</artifactId>
-        <version>1.15.0</version>
+        <version>2.0.0</version>
       </dependency>
     </dependencies>
   </dependencyManagement>

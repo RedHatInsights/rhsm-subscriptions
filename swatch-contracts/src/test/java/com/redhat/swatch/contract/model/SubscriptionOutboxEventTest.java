@@ -23,11 +23,11 @@ package com.redhat.swatch.contract.model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.contract.openapi.model.SubscriptionOutboxEvent;
 import com.redhat.swatch.contract.openapi.model.SubscriptionOutboxPayload;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 class SubscriptionOutboxEventTest {
 
@@ -56,8 +56,8 @@ class SubscriptionOutboxEventTest {
       }
       """;
 
-  private final ObjectMapper mapper =
-      new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+  private final JsonMapper mapper =
+      JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
   @Test
   void shouldParseGuideEvent() throws Exception {

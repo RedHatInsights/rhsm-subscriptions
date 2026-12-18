@@ -20,7 +20,6 @@
  */
 package com.redhat.swatch.hbi.events.test.helpers;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.hbi.events.configuration.ApplicationConfiguration;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiEvent;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostCreateUpdateEvent;
@@ -33,16 +32,17 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 import lombok.Getter;
 import org.candlepin.clock.ApplicationClock;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Provides utility test helpers for HBI Event based tests. */
 @ApplicationScoped
 @Getter
 public class HbiEventTestHelper {
-  private final ObjectMapper objectMapper;
+  private final JsonMapper objectMapper;
   private final ApplicationClock clock;
   private final ApplicationConfiguration config;
 
-  public HbiEventTestHelper(ApplicationConfiguration config, ObjectMapper objectMapper) {
+  public HbiEventTestHelper(ApplicationConfiguration config, JsonMapper objectMapper) {
     this.config = config;
     this.clock = config.applicationClock();
     this.objectMapper = objectMapper;

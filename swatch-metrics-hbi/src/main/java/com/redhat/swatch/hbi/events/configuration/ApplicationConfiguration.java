@@ -20,8 +20,6 @@
  */
 package com.redhat.swatch.hbi.events.configuration;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.hbi.events.normalization.MeasurementNormalizer;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -48,11 +46,6 @@ public class ApplicationConfiguration {
   @Produces
   public ApplicationClock applicationClock() {
     return new ApplicationClock();
-  }
-
-  @Produces
-  public JsonFactory jsonFactory(ObjectMapper objectMapper) {
-    return new JsonFactory(objectMapper);
   }
 
   /** Defines whether synchronous API operations are enabled. */

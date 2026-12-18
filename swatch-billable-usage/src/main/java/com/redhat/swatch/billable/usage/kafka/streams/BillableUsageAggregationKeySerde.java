@@ -20,14 +20,13 @@
  */
 package com.redhat.swatch.billable.usage.kafka.streams;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import java.io.IOException;
 import java.util.Map;
 import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serializer;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregateKey;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 public class BillableUsageAggregationKeySerde implements Serde<BillableUsageAggregateKey> {
 
@@ -44,11 +43,11 @@ public class BillableUsageAggregationKeySerde implements Serde<BillableUsageAggr
   @Override
   public Serializer<BillableUsageAggregateKey> serializer() {
     return (topic, data) -> {
-      ObjectMapper mapper = new ObjectMapper();
+      JsonMapper mapper = JsonMapper.builder().build();
       try {
         return mapper.writeValueAsBytes(data);
-      } catch (JsonProcessingException e) {
-        throw new IllegalArgumentException("Cannot serialize data");
+      } catch (JacksonException e) {
+        throw new IllegalArgumentException("Cannot serialize data", e);
       }
     };
   }
@@ -56,11 +55,11 @@ public class BillableUsageAggregationKeySerde implements Serde<BillableUsageAggr
   @Override
   public Deserializer<BillableUsageAggregateKey> deserializer() {
     return (topic, data) -> {
-      ObjectMapper mapper = new ObjectMapper();
+      JsonMapper mapper = JsonMapper.builder().build();
       try {
         return mapper.readValue(data, BillableUsageAggregateKey.class);
-      } catch (IOException e) {
-        throw new IllegalArgumentException("Cannot deserialize data");
+      } catch (JacksonException e) {
+        throw new IllegalArgumentException("Cannot deserialize data", e);
       }
     };
   }
