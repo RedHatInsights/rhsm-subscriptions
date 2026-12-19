@@ -21,12 +21,16 @@
 package com.redhat.swatch.hbi.events.normalization;
 
 import com.redhat.swatch.common.model.HardwareMeasurementType;
+import com.redhat.swatch.configuration.registry.SubscriptionDefinition;
 import com.redhat.swatch.hbi.events.configuration.ApplicationConfiguration;
+import com.redhat.swatch.hbi.events.normalization.NormalizedHost.NormalizedMeasurement;
 import com.redhat.swatch.hbi.events.normalization.facts.RhsmFacts;
 import com.redhat.swatch.hbi.events.normalization.facts.SystemProfileFacts;
 import io.quarkus.runtime.util.StringUtil;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
@@ -44,20 +48,58 @@ public class MeasurementNormalizer {
     this.appConfig = appConfig;
   }
 
-  public NormalizedMeasurements getMeasurements(
+  /**
+   * Emits one entry per eligible product tag for each present metric value, including zero.
+   *
+   * @param host source of system profile and RHSM facts
+   * @param facts derived host metadata used to calculate values
+   * @param productTags host-wide product tags remaining after included products are pruned
+   * @param skipRhsmFacts whether to ignore stale RHSM facts for units
+   * @return immutable measurements with cores before sockets
+   */
+  public List<NormalizedMeasurement> normalize(
+      Host host, NormalizedFacts facts, Set<String> productTags, boolean skipRhsmFacts) {
+    NormalizedMetricValues values =
+        calculateMetricValues(
+            facts,
+            host.getSystemProfileFacts(),
+            skipRhsmFacts ? Optional.empty() : host.getRhsmFacts(),
+            productTags);
+    // Inclusion applies to the whole host. Filtering the pruned tags prevents an included
+    // product from being counted separately for a metric its parent does not support.
+    List<NormalizedMeasurement> measurements = new ArrayList<>();
+    values
+        .getCores()
+        .ifPresent(value -> addMeasurements(measurements, "Cores", value, productTags));
+    values
+        .getSockets()
+        .ifPresent(value -> addMeasurements(measurements, "Sockets", value, productTags));
+    return List.copyOf(measurements);
+  }
+
+  private void addMeasurements(
+      List<NormalizedMeasurement> measurements,
+      String metricId,
+      int value,
+      Set<String> hostProductTags) {
+    for (String tag : hostProductTags) {
+      if (SubscriptionDefinition.variantSupportsMetric(tag, metricId)) {
+        measurements.add(new NormalizedMeasurement(metricId, value, tag));
+      }
+    }
+  }
+
+  NormalizedMetricValues calculateMetricValues(
       NormalizedFacts facts,
       SystemProfileFacts systemProfileFacts,
       Optional<RhsmFacts> rhsmFacts,
-      Set<String> productTags,
-      boolean isHypervisor,
-      boolean isUnmappedGuest) {
-    NormalizedMeasurements measurements = new NormalizedMeasurements();
-    measurements.setCores(normalizeCores(systemProfileFacts, productTags));
-    measurements.setSockets(
-        normalizeSockets(facts, systemProfileFacts, productTags, isHypervisor, isUnmappedGuest));
+      Set<String> productTags) {
+    NormalizedMetricValues values = new NormalizedMetricValues();
+    values.setCores(normalizeCores(systemProfileFacts, productTags));
+    values.setSockets(normalizeSockets(facts, systemProfileFacts, productTags));
 
-    normalizeUnits(facts, systemProfileFacts, rhsmFacts, measurements);
-    return measurements;
+    normalizeUnits(facts, systemProfileFacts, rhsmFacts, values);
+    return values;
   }
 
   private Integer normalizeCores(SystemProfileFacts systemProfileFacts, Set<String> productTags) {
@@ -71,18 +113,10 @@ public class MeasurementNormalizer {
   private Integer normalizeSockets(
       NormalizedFacts normalizedFacts,
       SystemProfileFacts systemProfileFacts,
-      Set<String> productTags,
-      boolean isHypervisor,
-      boolean isUnmappedGuest) {
+      Set<String> productTags) {
     Integer applicableSockets = getSystemProfileSockets(systemProfileFacts);
     applicableSockets =
-        normalizeSocketCount(
-            applicableSockets,
-            normalizedFacts,
-            systemProfileFacts,
-            productTags,
-            isHypervisor,
-            isUnmappedGuest);
+        normalizeSocketCount(applicableSockets, normalizedFacts, systemProfileFacts, productTags);
     if (Boolean.TRUE.equals(systemProfileFacts.getIsMarketplace())) {
       applicableSockets = 0;
     }
@@ -117,12 +151,10 @@ public class MeasurementNormalizer {
       Integer currentCalculatedSockets,
       NormalizedFacts normalizedFacts,
       SystemProfileFacts systemProfileFacts,
-      Set<String> productTags,
-      boolean isHypervisor,
-      boolean isUnmappedGuest) {
+      Set<String> productTags) {
 
     // modulo-2 rounding only applied to physical or hypervisors
-    if (!normalizedFacts.isVirtual() || isHypervisor) {
+    if (!normalizedFacts.isVirtual() || normalizedFacts.isHypervisor()) {
       if (currentCalculatedSockets != null && (currentCalculatedSockets % 2) == 1) {
         return currentCalculatedSockets + 1;
       }
@@ -132,7 +164,8 @@ public class MeasurementNormalizer {
         return Boolean.TRUE.equals(systemProfileFacts.getIsMarketplace()) ? 0 : 1;
       }
 
-      boolean guestWithUnknownHypervisor = normalizedFacts.isVirtual() && isUnmappedGuest;
+      boolean guestWithUnknownHypervisor =
+          normalizedFacts.isVirtual() && normalizedFacts.isUnmappedGuest();
       // Unmapped virtual rhel guests only account for a single socket
       if (guestWithUnknownHypervisor
           && productTags.stream().anyMatch(prod -> startsWithIgnoreCase(prod, "RHEL"))) {
@@ -192,22 +225,22 @@ public class MeasurementNormalizer {
       NormalizedFacts normalizedFacts,
       SystemProfileFacts systemProfileFacts,
       Optional<RhsmFacts> rhsmFacts,
-      NormalizedMeasurements measurements) {
+      NormalizedMetricValues values) {
     String systemPurposeUnits = rhsmFacts.map(RhsmFacts::getSystemPurposeUnits).orElse(null);
     if (systemPurposeUnits == null) {
       return;
     }
     switch (systemPurposeUnits) {
       case "Sockets":
-        measurements.setCores(null);
-        if (measurements.getSockets().isEmpty()) {
-          measurements.setSockets(systemProfileFacts.getSockets());
+        values.setCores(null);
+        if (values.getSockets().isEmpty()) {
+          values.setSockets(systemProfileFacts.getSockets());
         }
         break;
       case "Cores/vCPU":
-        measurements.setSockets(null);
-        if (measurements.getCores().isEmpty()) {
-          measurements.setCores(systemProfileFacts.getCoresPerSocket());
+        values.setSockets(null);
+        if (values.getCores().isEmpty()) {
+          values.setCores(systemProfileFacts.getCoresPerSocket());
         }
         break;
       default:

@@ -22,13 +22,16 @@ package com.redhat.swatch.hbi.events.normalization;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.redhat.swatch.hbi.events.normalization.facts.QpcFacts;
 import com.redhat.swatch.hbi.events.normalization.facts.RhsmFacts;
 import com.redhat.swatch.hbi.events.normalization.facts.SatelliteFacts;
 import com.redhat.swatch.hbi.events.normalization.facts.SystemProfileFacts;
+import com.redhat.swatch.hbi.events.normalization.product.QpcProductRule;
+import com.redhat.swatch.hbi.events.normalization.product.RhsmProductsProductRule;
+import com.redhat.swatch.hbi.events.normalization.product.SatelliteRoleProductRule;
+import com.redhat.swatch.hbi.events.normalization.product.SystemProfileProductIdsProductRule;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.Set;
@@ -45,79 +48,86 @@ class ProductNormalizerTest {
   static final String RHEL_FOR_ARM = "RHEL for ARM";
   static final String RHEL_FOR_IBM_POWER = "RHEL for IBM Power";
 
+  private final ProductNormalizer normalizer =
+      new ProductNormalizer(
+          new SystemProfileProductIdsProductRule(),
+          new SatelliteRoleProductRule(),
+          new RhsmProductsProductRule(),
+          new QpcProductRule());
+
   @Test
   void applyingNullSystemProfileProductsOk() {
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("x86_64", false, null),
             Optional.empty(),
             Optional.empty(),
             Optional.empty(),
             false);
-    assertTrue(productNormalizer.getProductTags().isEmpty());
-    assertTrue(productNormalizer.getProductIds().isEmpty());
+    assertTrue(productNormalizer.productTags().isEmpty());
+    assertTrue(productNormalizer.productIds().isEmpty());
   }
 
   @Test
   void appliesSystemProfileProducts() {
     Set<String> definedProductIds = Set.of("69", "408");
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("x86_64", false, definedProductIds),
             Optional.empty(),
             Optional.empty(),
             Optional.empty(),
             false);
-    assertEquals(1, productNormalizer.getProductTags().size());
-    assertThat(productNormalizer.getProductTags(), Matchers.hasItem("RHEL for x86"));
-    assertEquals(2, productNormalizer.getProductIds().size());
-    assertThat(productNormalizer.getProductIds(), Matchers.hasItems("69", "408"));
+    assertEquals(1, productNormalizer.productTags().size());
+    assertThat(productNormalizer.productTags(), Matchers.hasItem("RHEL for x86"));
+    assertEquals(2, productNormalizer.productIds().size());
+    assertThat(productNormalizer.productIds(), Matchers.hasItems("69", "408"));
   }
 
   @Test
   void appliesSystemProfileProductsFilteringByMigration() {
     Set<String> definedProductIds = Set.of("69", "204");
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("x86_64", true, definedProductIds),
             Optional.empty(),
             Optional.empty(),
             Optional.empty(),
             false);
-    assertEquals(1, productNormalizer.getProductTags().size());
-    assertThat(productNormalizer.getProductTags(), Matchers.hasItem("rhel-for-x86-els-converted"));
-    assertEquals(2, productNormalizer.getProductIds().size());
-    assertThat(productNormalizer.getProductIds(), Matchers.hasItems("69", "204"));
+    assertEquals(1, productNormalizer.productTags().size());
+    assertThat(productNormalizer.productTags(), Matchers.hasItem("rhel-for-x86-els-converted"));
+    assertEquals(2, productNormalizer.productIds().size());
+    assertThat(productNormalizer.productIds(), Matchers.hasItems("69", "204"));
   }
 
   @Test
   void appliesQpcProductsWithNoSystemProfileArchSpecified() {
     Set<String> rhIntalledProducts = Set.of("EAP", "RHEL");
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts(null, false, Set.of()),
             Optional.empty(),
             Optional.empty(),
             Optional.of(qpcFacts(rhIntalledProducts)),
             false);
-    assertEquals(1, productNormalizer.getProductTags().size());
-    assertThat(productNormalizer.getProductTags(), Matchers.equalTo(Set.of("RHEL")));
-    assertTrue(productNormalizer.getProductIds().isEmpty());
+    assertEquals(1, productNormalizer.productTags().size());
+    assertThat(productNormalizer.productTags(), Matchers.equalTo(Set.of("RHEL")));
+    assertTrue(productNormalizer.productIds().isEmpty());
   }
 
   @Test
   void appliesQpcProductsWithUnrecognizedSystemProfileArch() {
     Set<String> rhInstalledProducts = Set.of("RHEL");
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("s390x", false, Set.of()),
             Optional.empty(),
             Optional.empty(),
             Optional.of(qpcFacts(rhInstalledProducts)),
             false);
 
-    assertThat(productNormalizer.getProductTags(), Matchers.equalTo(Set.of("RHEL")));
-    assertTrue(productNormalizer.getProductIds().isEmpty());
+    assertThat(productNormalizer.productTags(), Matchers.equalTo(Set.of("RHEL")));
+    assertTrue(productNormalizer.productIds().isEmpty());
   }
 
   private static Stream<Arguments> provideArchCombinations() {
@@ -135,31 +145,30 @@ class ProductNormalizerTest {
   @MethodSource("provideArchCombinations")
   void appliesQpcProductsWithNoSystemProfileArchSpecified(String arch, String expectedProduct) {
     Set<String> rhIntalledProducts = Set.of("RHEL");
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts(arch, false, Set.of()),
             Optional.empty(),
             Optional.empty(),
             Optional.of(qpcFacts(rhIntalledProducts)),
             false);
-    assertEquals(2, productNormalizer.getProductTags().size());
-    assertThat(
-        productNormalizer.getProductTags(), Matchers.equalTo(Set.of("RHEL", expectedProduct)));
-    assertTrue(productNormalizer.getProductIds().isEmpty());
+    assertEquals(2, productNormalizer.productTags().size());
+    assertThat(productNormalizer.productTags(), Matchers.equalTo(Set.of("RHEL", expectedProduct)));
+    assertTrue(productNormalizer.productIds().isEmpty());
   }
 
   @Test
   void appliesNoProductsWhenRhelNotDefinedInQpcProducts() {
     Set<String> rhIntalledProducts = Set.of("QPC_PRODUCT");
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("x86_64", false, Set.of()),
             Optional.empty(),
             Optional.empty(),
             Optional.of(qpcFacts(rhIntalledProducts)),
             false);
-    assertTrue(productNormalizer.getProductTags().isEmpty());
-    assertTrue(productNormalizer.getProductIds().isEmpty());
+    assertTrue(productNormalizer.productTags().isEmpty());
+    assertTrue(productNormalizer.productIds().isEmpty());
   }
 
   private static Stream<Arguments> provideRhsmProducts() {
@@ -175,16 +184,16 @@ class ProductNormalizerTest {
   @MethodSource("provideRhsmProducts")
   void appliesRhsmProducts(
       Set<String> rhsmProductIds, Set<String> expectedProductTags, Set<String> expectedProductIds) {
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("x86_64", false, Set.of()),
             Optional.of(rhsmFacts(rhsmProductIds)),
             Optional.empty(),
             Optional.empty(),
             false);
 
-    assertThat(productNormalizer.getProductTags(), Matchers.equalTo(expectedProductTags));
-    assertThat(productNormalizer.getProductIds(), Matchers.equalTo(expectedProductIds));
+    assertThat(productNormalizer.productTags(), Matchers.equalTo(expectedProductTags));
+    assertThat(productNormalizer.productIds(), Matchers.equalTo(expectedProductIds));
   }
 
   private static Stream<Arguments> provideRhsmMigration() {
@@ -199,60 +208,59 @@ class ProductNormalizerTest {
       boolean is3rdPartyMigrated, Set<String> expectedProductTags) {
     // rhel_for_x86_els
     Set<String> productIds = Set.of("204");
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("x86_64", is3rdPartyMigrated, Set.of()),
             Optional.of(rhsmFacts(productIds)),
             Optional.empty(),
             Optional.empty(),
             false);
 
-    assertThat(productNormalizer.getProductTags(), Matchers.equalTo(expectedProductTags));
-    assertThat(productNormalizer.getProductIds(), Matchers.equalTo(productIds));
+    assertThat(productNormalizer.productTags(), Matchers.equalTo(expectedProductTags));
+    assertThat(productNormalizer.productIds(), Matchers.equalTo(productIds));
   }
 
   @Test
   void noRhsmProductsAppliedWhenSkipRhsmFactsIsTrue() {
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("x86_64", false, Set.of()),
             Optional.of(rhsmFacts(Set.of("69"))),
             Optional.empty(),
             Optional.empty(),
             true);
-    assertTrue(productNormalizer.getProductTags().isEmpty());
-    assertTrue(productNormalizer.getProductIds().isEmpty());
+    assertTrue(productNormalizer.productTags().isEmpty());
+    assertTrue(productNormalizer.productIds().isEmpty());
   }
 
   @Test
   void testQpcProductIdFromEngId() {
     Set<String> rhIntalledProducts = Set.of("RHEL");
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("test_arch", false, Set.of("69")),
             Optional.empty(),
             Optional.empty(),
             Optional.of(qpcFacts(rhIntalledProducts)),
             false);
-    assertEquals(2, productNormalizer.getProductTags().size());
-    assertThat(
-        productNormalizer.getProductTags(), Matchers.equalTo(Set.of("RHEL", "RHEL for x86")));
-    assertEquals(1, productNormalizer.getProductIds().size());
-    assertThat(productNormalizer.getProductIds(), Matchers.hasItems("69"));
+    assertEquals(2, productNormalizer.productTags().size());
+    assertThat(productNormalizer.productTags(), Matchers.equalTo(Set.of("RHEL", "RHEL for x86")));
+    assertEquals(1, productNormalizer.productIds().size());
+    assertThat(productNormalizer.productIds(), Matchers.hasItems("69"));
   }
 
   @Test
   void appliesSatelliteRoleProducts() {
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("x86_64", false, Set.of()),
             Optional.empty(),
             Optional.of(satelliteFacts("Red Hat Enterprise Linux Workstation")),
             Optional.empty(),
             false);
-    assertEquals(1, productNormalizer.getProductTags().size());
-    assertThat(productNormalizer.getProductTags(), Matchers.equalTo(Set.of("RHEL Workstation")));
-    assertTrue(productNormalizer.getProductIds().isEmpty());
+    assertEquals(1, productNormalizer.productTags().size());
+    assertThat(productNormalizer.productTags(), Matchers.equalTo(Set.of("RHEL Workstation")));
+    assertTrue(productNormalizer.productIds().isEmpty());
   }
 
   private SystemProfileFacts systemProfileFacts(
@@ -294,180 +302,19 @@ class ProductNormalizerTest {
   }
 
   @Test
-  void testGetProductTagsForMetricRhelSockets() {
-    // RHEL only supports Sockets, not Cores
-    Set<String> productTags =
-        ProductNormalizer.getProductTagsForMetric(
-            "Sockets",
-            systemProfileFacts("x86_64", false, Set.of("69")),
-            Optional.of(rhsmFacts(Set.of("69"))),
-            Optional.empty(),
-            Optional.empty(),
-            false);
-
-    assertEquals(Set.of(RHEL_FOR_X86), productTags, "RHEL should support Sockets metric");
-  }
-
-  @Test
-  void testGetProductTagsForMetricRhelCores() {
-    // RHEL does NOT support Cores metric
-    Set<String> productTags =
-        ProductNormalizer.getProductTagsForMetric(
-            "Cores",
-            systemProfileFacts("x86_64", false, Set.of("69")),
-            Optional.of(rhsmFacts(Set.of("69"))),
-            Optional.empty(),
-            Optional.empty(),
-            false);
-
-    assertTrue(productTags.isEmpty(), "RHEL should NOT support Cores metric");
-  }
-
-  @Test
-  void testGetProductTagsForMetricSkipStaleRhsm() {
-    // When skipRhsmFacts=true, RHSM products should be excluded
-    Set<String> productTags =
-        ProductNormalizer.getProductTagsForMetric(
-            "Sockets",
-            systemProfileFacts("x86_64", false, Set.of()),
-            Optional.of(rhsmFacts(Set.of("69"))),
-            Optional.empty(),
-            Optional.empty(),
-            true); // skipRhsmFacts=true
-
-    assertTrue(
-        productTags.isEmpty(), "Stale RHSM facts should be excluded from product tags for metric");
-  }
-
-  @Test
-  void testGetProductTagsForMetricIncludeNonStaleRhsm() {
-    // When skipRhsmFacts=false, RHSM products should be included
-    Set<String> productTags =
-        ProductNormalizer.getProductTagsForMetric(
-            "Sockets",
-            systemProfileFacts("x86_64", false, Set.of()),
-            Optional.of(rhsmFacts(Set.of("69"))),
-            Optional.empty(),
-            Optional.empty(),
-            false); // skipRhsmFacts=false
-
-    assertEquals(
-        Set.of(RHEL_FOR_X86), productTags, "Non-stale RHSM facts should be included for metric");
-  }
-
-  @Test
-  void testGetProductTagsForMetricSatelliteSockets() {
-    // Satellite only supports Sockets
-    Set<String> productTags =
-        ProductNormalizer.getProductTagsForMetric(
-            "Sockets",
-            systemProfileFacts("x86_64", false, Set.of("250")),
-            Optional.empty(),
-            Optional.of(satelliteFacts("Red Hat Enterprise Linux Server")),
-            Optional.empty(),
-            false);
-
-    assertEquals(
-        Set.of("Satellite Server"), productTags, "Satellite should support Sockets metric");
-  }
-
-  @Test
-  void testGetProductTagsForMetricSatelliteCores() {
-    // Satellite does NOT support Cores
-    Set<String> productTags =
-        ProductNormalizer.getProductTagsForMetric(
-            "Cores",
-            systemProfileFacts("x86_64", false, Set.of("250")),
-            Optional.empty(),
-            Optional.of(satelliteFacts("Red Hat Enterprise Linux Server")),
-            Optional.empty(),
-            false);
-
-    assertTrue(productTags.isEmpty(), "Satellite should NOT support Cores metric");
-  }
-
-  @Test
-  void testGetProductTagsForMetricOpenShiftBothMetrics() {
-    // OpenShift supports both Cores and Sockets
-    Set<String> coresTags =
-        ProductNormalizer.getProductTagsForMetric(
-            "Cores",
-            systemProfileFacts("x86_64", false, Set.of("290")),
-            Optional.of(rhsmFacts(Set.of("290"))),
-            Optional.empty(),
-            Optional.empty(),
-            false);
-
-    Set<String> socketsTags =
-        ProductNormalizer.getProductTagsForMetric(
-            "Sockets",
-            systemProfileFacts("x86_64", false, Set.of("290")),
-            Optional.of(rhsmFacts(Set.of("290"))),
-            Optional.empty(),
-            Optional.empty(),
-            false);
-
-    assertEquals(
-        Set.of("OpenShift Container Platform"), coresTags, "OpenShift should support Cores metric");
-    assertEquals(
-        Set.of("OpenShift Container Platform"),
-        socketsTags,
-        "OpenShift should support Sockets metric");
-  }
-
-  @Test
-  void testGetProductTagsForMetricIncludedSubscriptionPruning() {
-    // When both Satellite and RHEL present, RHEL should be pruned (included subscription)
-    Set<String> productTags =
-        ProductNormalizer.getProductTagsForMetric(
-            "Sockets",
-            systemProfileFacts("x86_64", false, Set.of("250")),
-            Optional.of(rhsmFacts(Set.of("69"))),
-            Optional.of(satelliteFacts("Red Hat Enterprise Linux Server")),
-            Optional.empty(),
-            false);
-
-    assertEquals(
-        Set.of("Satellite Server"),
-        productTags,
-        "RHEL should be pruned when Satellite present (included subscription)");
-  }
-
-  @Test
-  void testMultipleRhelVariantsDoNotAddRhelUngrouped() {
-    // Test with multiple RHEL role-based variants: variantCount > 1
+  void testPreservesMultipleRhelVariants() {
     // Product IDs: 71 (Workstation), 76 (Compute Node), 69 (Server)
-    // Expected: All variants kept, but "RHEL Ungrouped" NOT added
     Set<String> productIds = Set.of("69", "71", "76");
-    ProductNormalizer productNormalizer =
-        new ProductNormalizer(
+    NormalizedProducts productNormalizer =
+        normalizer.normalizeProducts(
             systemProfileFacts("x86_64", false, productIds),
             Optional.of(rhsmFacts(productIds)),
             Optional.empty(),
             Optional.empty(),
             false);
 
-    Set<String> productTags = productNormalizer.getProductTags();
-
-    // Verify all three variants are present
-    assertTrue(
-        productTags.contains("RHEL for x86"), "RHEL for x86 should be present (from product 69)");
-    assertTrue(
-        productTags.contains("RHEL Workstation"),
-        "RHEL Workstation should be present (from product 71)");
-    assertTrue(
-        productTags.contains("RHEL Compute Node"),
-        "RHEL Compute Node should be present (from product 76)");
-
-    // Verify "RHEL Ungrouped" is NOT added (this is the key assertion)
-    assertFalse(
-        productTags.contains("RHEL Ungrouped"),
-        "RHEL Ungrouped should NOT be added even with multiple variants (variantCount=2)");
-
-    // Expected tags: 3 real variants (no "RHEL Ungrouped")
     assertEquals(
         Set.of("RHEL for x86", "RHEL Workstation", "RHEL Compute Node"),
-        productTags,
-        "Should have exactly 3 real product variants, no RHEL Ungrouped marker");
+        productNormalizer.productTags());
   }
 }
