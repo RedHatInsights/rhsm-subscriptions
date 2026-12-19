@@ -22,7 +22,6 @@ package com.redhat.swatch.contract.config;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.introspect.JacksonAnnotationIntrospector;
 import com.fasterxml.jackson.databind.util.StdDateFormat;
@@ -32,10 +31,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.fasterxml.jackson.module.jakarta.xmlbind.JakartaXmlBindAnnotationModule;
 import com.redhat.cloud.event.parser.ConsoleCloudEventParser;
 import com.redhat.swatch.clients.ClientConfig;
-import com.redhat.swatch.clients.OidcTokenProvider;
 import com.redhat.swatch.clients.TokenProvider;
 import com.redhat.swatch.clients.export.SwatchExportApi;
-import com.redhat.swatch.common.security.KesselProperties;
 import com.redhat.swatch.contract.service.export.SubscriptionDataExporterService;
 import com.redhat.swatch.export.CsvExportFileWriter;
 import com.redhat.swatch.export.ExportRequestHandler;
@@ -104,15 +101,6 @@ public class ExportClientConfiguration {
 
   @Produces
   @ApplicationScoped
-  TokenProvider exportServiceTokenProvider(KesselProperties kesselProperties) {
-    return new OidcTokenProvider(
-        kesselProperties.authOidcIssuer().orElse(null),
-        kesselProperties.authClientId().orElse(null),
-        kesselProperties.authClientSecret().orElse(null));
-  }
-
-  @Produces
-  @ApplicationScoped
   SwatchExportApi swatchExportApi(
       @Identifier(EXPORT_SERVICE) ClientConfig exportServiceClientConfig,
       TokenProvider tokenProvider) {
@@ -131,14 +119,14 @@ public class ExportClientConfiguration {
       ExportDelegate exportDelegate,
       RbacDelegate rbacDelegate,
       SubscriptionDataExporterService subscriptionDataExporterService,
-      ObjectMapper objectMapper,
       CsvMapper csvMapper) {
+    var exportObjectMapper = ConsoleCloudEventParser.buildObjectMapper();
     return new ExportRequestHandler(
         exportDelegate,
         rbacDelegate,
         List.of(subscriptionDataExporterService),
-        new ConsoleCloudEventParser(objectMapper),
-        new JsonExportFileWriter(objectMapper),
+        new ConsoleCloudEventParser(exportObjectMapper),
+        new JsonExportFileWriter(exportObjectMapper),
         new CsvExportFileWriter(csvMapper));
   }
 

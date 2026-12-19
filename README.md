@@ -286,13 +286,13 @@ These profiles control which components run:
   - Self-contained configuration (no dependency on `dev` profile)
   - Sets `DEV_MODE=false` (RBAC enabled, tests actually run!)
   - Wiremock RBAC/Kessel stubs on `localhost:8006`
-  - `KESSEL_INSECURE=true` for gRPC without TLS
+  - Uses unauthenticated plaintext gRPC for the local Kessel stub
   - Location: `src/main/resources/application-local-ct.yaml`
   
 - **`ephemeral-ct`**: Ephemeral namespace component tests (Bonfire/Konflux CI/CD)
   - Profile composition: `api,worker,kafka-queue,ephemeral-ct`
   - Wiremock stubs on `wiremock-service:8000`
-  - `KESSEL_INSECURE` provided by ClowdApp deployment parameter
+  - Uses unauthenticated plaintext gRPC for the Kessel test endpoint
   - Contracts service URL: `http://wiremock-service:8000`
   - Location: `src/main/resources/application-ephemeral-ct.yaml`
 

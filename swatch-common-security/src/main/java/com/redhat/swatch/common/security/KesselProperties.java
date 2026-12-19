@@ -33,30 +33,40 @@ public interface KesselProperties {
   @WithDefault("localhost:9000")
   String endpoint();
 
-  @WithDefault("true")
-  boolean insecure();
+  @WithDefault("false")
+  boolean authenticated();
+
+  @WithDefault("9000")
+  int grpcPort();
 
   @WithDefault("5000")
   long timeoutMs();
 
-  @WithDefault("http://localhost:8080")
-  String rbacBaseEndpoint();
+  Optional<String> trustStorePath();
 
-  Optional<String> authOidcIssuer();
+  Optional<String> trustStorePassword();
 
-  Optional<String> authClientId();
-
-  Optional<String> authClientSecret();
+  Optional<String> trustStoreType();
 
   default String resolvedEndpoint() {
     var ep = endpoint();
     if (!ep.contains("://")) {
       return ep;
     }
-    var host = URI.create(ep).getHost();
+    var uri = URI.create(ep);
+    var host = uri.getHost();
     if (host == null) {
       throw new IllegalArgumentException("Cannot resolve hostname from Kessel endpoint: " + ep);
     }
-    return host + ":" + GRPC_PORT;
+    String scheme = uri.getScheme();
+    if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+      throw new IllegalArgumentException("Unsupported Kessel endpoint scheme: " + scheme);
+    }
+    // Use the raw URI port for authenticated gRPC; plaintext keeps grpcPort.
+    int port = grpcPort();
+    if (authenticated() && uri.getPort() > 0) {
+      port = uri.getPort();
+    }
+    return host + ":" + port;
   }
 }

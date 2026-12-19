@@ -23,7 +23,6 @@ package com.redhat.swatch.component.tests.api;
 import static com.redhat.swatch.component.tests.utils.SwatchUtils.MANAGEMENT_PORT;
 import static org.apache.http.HttpStatus.SC_OK;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.redhat.swatch.component.tests.logging.Log;
 import com.redhat.swatch.component.tests.model.InfoFeatureFlag;
 import com.redhat.swatch.component.tests.model.InfoFeatureFlags;
@@ -38,6 +37,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import tools.jackson.core.type.TypeReference;
 
 public class SwatchService extends RestService {
 
@@ -72,7 +72,7 @@ public class SwatchService extends RestService {
     Log.trace(this, "Metrics response: %s", metricsContent);
 
     // Parse and extract the metric value
-    return getValueFromMetrics(metricsContent, metricName, tags);
+    return getMetricValue(metricsContent, metricName, tags);
   }
 
   /**
@@ -130,23 +130,13 @@ public class SwatchService extends RestService {
    * @param tags List of tags that must all be present in the metric line
    * @return The metric value as double, or 0.0 if not found
    */
-  private double getValueFromMetrics(String metricsResponse, String metricName, String[] tags) {
-    String[] lines = metricsResponse.split("\\n");
-
-    for (String line : lines) {
-      // Check if line starts with metric name followed by '{'
-      if (line.startsWith(metricName)) {
-        // Check if all tags are present in the line
-        boolean allTagsPresent = Stream.of(tags).allMatch(line::contains);
-
-        if (allTagsPresent) {
-          // Extract the metric value (the number after } and before #)
-          Pattern pattern = Pattern.compile("\\}\\s+([0-9]+\\.?[0-9]*)\\s+#");
-          Matcher matcher = pattern.matcher(line);
-
-          if (matcher.find()) {
-            return Double.parseDouble(matcher.group(1));
-          }
+  static double getMetricValue(String content, String metricName, String... tags) {
+    Pattern metricPattern = Pattern.compile("\\}\\s+([0-9]+\\.?[0-9]*)");
+    for (String line : content.split("\\n")) {
+      if (line.startsWith(metricName) && Stream.of(tags).allMatch(line::contains)) {
+        Matcher matcher = metricPattern.matcher(line);
+        if (matcher.find()) {
+          return Double.parseDouble(matcher.group(1));
         }
       }
     }

@@ -21,14 +21,18 @@
 package com.redhat.swatch.kessel;
 
 import com.nimbusds.jose.util.Pair;
+import com.redhat.swatch.clients.utils.ClientUtils;
+import io.grpc.ChannelCredentials;
 import io.grpc.ConnectivityState;
 import io.grpc.ManagedChannel;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import io.grpc.TlsChannelCredentials;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import javax.net.ssl.TrustManager;
 import lombok.extern.slf4j.Slf4j;
 import org.project_kessel.api.auth.OAuth2ClientCredentials;
 import org.project_kessel.api.inventory.v1beta2.Allowed;
@@ -95,7 +99,7 @@ public class KesselAuthorizationClient {
    * @param config Kessel client configuration
    * @param workspaceResolver Resolves organization IDs to Kessel workspace IDs
    * @param metricsRecorder Metrics recorder (null defaults to NOOP)
-   * @param oauth2Credentials OAuth2 credentials for gRPC authentication (null uses TLS only)
+   * @param oauth2Credentials OAuth2 credentials for gRPC authentication (required when enabled)
    */
   public KesselAuthorizationClient(
       KesselClientConfig config,
@@ -110,7 +114,7 @@ public class KesselAuthorizationClient {
   }
 
   /**
-   * Constructor without OAuth2 credentials (uses TLS only).
+   * Constructor without OAuth2 credentials; authentication-enabled clients fail closed.
    *
    * @param config Kessel client configuration
    * @param workspaceResolver Resolves organization IDs to Kessel workspace IDs
@@ -124,7 +128,8 @@ public class KesselAuthorizationClient {
   }
 
   /**
-   * Constructor with minimal configuration (NOOP metrics, TLS only).
+   * Constructor with minimal configuration (NOOP metrics; authentication-enabled clients fail
+   * closed).
    *
    * @param config Kessel client configuration
    * @param workspaceResolver Resolves organization IDs to Kessel workspace IDs
@@ -146,26 +151,24 @@ public class KesselAuthorizationClient {
     if (this.channel != null && this.channel != brokenChannel) {
       return;
     }
-    ManagedChannel oldChannel = this.channel;
 
-    ClientBuilder clientBuilder = new ClientBuilder(config.getUri());
-    Pair<KesselInventoryServiceBlockingStub, ManagedChannel> clientAndChannel;
-
-    if (config.isInsecure()) {
-      log.warn(
-          "Initializing insecure client for Kessel: OAuth2 authentication and TLS verification"
-              + " will be disabled");
-      clientAndChannel = clientBuilder.insecure().build();
-    } else if (oauth2Credentials != null) {
-      log.info("Initializing Kessel client with OAuth2 authentication and TLS");
-      clientAndChannel = clientBuilder.oauth2ClientAuthenticated(oauth2Credentials).build();
-    } else {
-      log.warn(
-          "OAuth2 credentials not configured; initializing Kessel client with TLS only (no"
-              + " authentication)");
-      clientAndChannel = clientBuilder.build();
+    if (config.isAuthenticated() && oauth2Credentials == null) {
+      throw new IllegalStateException(
+          "Kessel is configured for OAuth2 but client credentials are unavailable");
     }
 
+    ManagedChannel oldChannel = this.channel;
+    ClientBuilder clientBuilder = new ClientBuilder(config.getUri());
+    if (config.isAuthenticated()) {
+      log.info("Initializing Kessel client with OAuth2 authentication and TLS");
+      clientBuilder.oauth2ClientAuthenticated(oauth2Credentials, tlsChannelCredentials());
+    } else {
+      log.info("Initializing unauthenticated Kessel client with plaintext transport");
+      clientBuilder.insecure();
+    }
+
+    Pair<KesselInventoryServiceBlockingStub, ManagedChannel> clientAndChannel =
+        clientBuilder.build();
     this.stub = clientAndChannel.getLeft();
     this.channel = clientAndChannel.getRight();
 
@@ -177,6 +180,14 @@ public class KesselAuthorizationClient {
     if (oldChannel != null) {
       oldChannel.shutdown();
     }
+  }
+
+  private ChannelCredentials tlsChannelCredentials() {
+    TrustManager[] trustManagers = ClientUtils.buildTrustManagers(config);
+    if (trustManagers == null) {
+      return null;
+    }
+    return TlsChannelCredentials.newBuilder().trustManager(trustManagers).build();
   }
 
   KesselInventoryServiceBlockingStub getClient() {

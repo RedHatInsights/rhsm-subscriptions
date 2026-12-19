@@ -136,8 +136,15 @@ class ExportApiAuthSpringBootTest {
 
     protected static void registerExport(DynamicPropertyRegistry registry, String authenticated) {
       registry.add(
-          "rhsm-subscriptions.export-service.uri", EXPORT_SERVICE_WIRE_MOCK_SERVER::baseUrl);
+          "rhsm-subscriptions.export-service.uri", ExtendWithExportServiceWireMock::httpsBaseUrl);
       registry.add("rhsm-subscriptions.export-service.authenticated", () -> authenticated);
+      registry.add(
+          "rhsm-subscriptions.export-service.truststore",
+          ExtendWithExportServiceWireMock::trustStoreUri);
+      registry.add(
+          "rhsm-subscriptions.export-service.truststore-password",
+          () -> ExtendWithExportServiceWireMock.STORE_PASSWORD);
+      registry.add("rhsm-subscriptions.export-service.truststore-type", () -> "JKS");
     }
   }
 }

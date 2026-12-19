@@ -60,7 +60,7 @@ class SwatchExportApiTest {
 
   @Test
   void testDownloadExportError() {
-    SwatchExportApi client = givenClient(false);
+    SwatchExportApi client = givenClient();
     server.stubDownloadExportError(EXPORT_ID, APPLICATION_NAME, RESOURCE_ID);
     try {
       client.downloadExportError(
@@ -73,7 +73,7 @@ class SwatchExportApiTest {
 
   @Test
   void testDownloadExportUpload() throws IOException {
-    SwatchExportApi client = givenClient(false);
+    SwatchExportApi client = givenClient();
     server.stubDownloadExportUpload(EXPORT_ID, APPLICATION_NAME, RESOURCE_ID);
     File file = File.createTempFile("export", ".json");
     file.deleteOnExit();
@@ -87,7 +87,7 @@ class SwatchExportApiTest {
 
   @Test
   void describeExposesEndpoint() {
-    SwatchExportApi client = givenClient(false);
+    SwatchExportApi client = givenClient();
     assertEquals("export-service", client.name());
     assertEquals("export-service", client.getConfig().getName());
     assertEquals(server.baseUrl(), client.describe().get("uri"));
@@ -111,8 +111,8 @@ class SwatchExportApiTest {
   }
 
   @Test
-  void authenticatedFalseSendsPskAndOmitsBearer() {
-    SwatchExportApi client = givenClient(false);
+  void sendsPskAndOmitsBearer() {
+    SwatchExportApi client = givenClient();
     server.stubDownloadExportError(EXPORT_ID, APPLICATION_NAME, RESOURCE_ID);
     try {
       client.downloadExportError(
@@ -133,8 +133,11 @@ class SwatchExportApiTest {
         ClientConfig.builder()
             .name("export-service")
             .psk(PSK)
-            .uri(server.baseUrl())
+            .uri(server.httpsBaseUrl())
             .authenticated(true)
+            .trustStorePath(server.trustStorePath())
+            .trustStorePassword(server.trustStorePassword())
+            .trustStoreType("JKS")
             .build();
     assertThrows(NullPointerException.class, () -> new SwatchExportApi(config, null));
   }
@@ -155,17 +158,25 @@ class SwatchExportApiTest {
     server.verify(0, server.downloadExportErrorRequested(EXPORT_ID, APPLICATION_NAME, RESOURCE_ID));
   }
 
+  private SwatchExportApi givenClient() {
+    return givenClient(false, TOKENS);
+  }
+
   private SwatchExportApi givenClient(Boolean authenticated) {
     return givenClient(authenticated, TOKENS);
   }
 
   private SwatchExportApi givenClient(Boolean authenticated, TokenProvider tokens) {
+    String uri = authenticated ? server.httpsBaseUrl() : server.baseUrl();
     ClientConfig config =
         ClientConfig.builder()
             .name("export-service")
             .psk(PSK)
-            .uri(server.baseUrl())
+            .uri(uri)
             .authenticated(authenticated)
+            .trustStorePath(server.trustStorePath())
+            .trustStorePassword(server.trustStorePassword())
+            .trustStoreType("JKS")
             .build();
     return new SwatchExportApi(config, tokens);
   }

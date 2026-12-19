@@ -29,6 +29,22 @@
     </plugins>
   </build>
 
+  <dependencyManagement>
+    <dependencies>
+      <!-- TODO SWATCH-6228: Migrate this Jackson 2 BOM override when event-schemas and the export
+           client move to Jackson 3. Import (not declare) the BOM to align this module's Jackson 2
+           transitives; dependency management does not propagate to consumers, whose framework
+           BOMs manage their runtime versions. -->
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>${jackson.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
     <dependency>
       <groupId>com.redhat.swatch.clients</groupId>
@@ -38,6 +54,7 @@
       <groupId>com.redhat.cloud.event</groupId>
       <artifactId>event-schemas</artifactId>
     </dependency>
+    <!-- SWATCH-6228: Migrate this Jackson 2 dependency to Jackson 3. -->
     <dependency>
       <groupId>com.fasterxml.jackson.dataformat</groupId>
       <artifactId>jackson-dataformat-csv</artifactId>

@@ -20,8 +20,6 @@
  */
 package com.redhat.swatch.contract.model;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.contract.repository.SubscriptionCapacityViewMetric;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.AttributeConverter;
@@ -31,6 +29,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.AllArgsConstructor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @ApplicationScoped
 @AllArgsConstructor
@@ -41,7 +41,7 @@ public class SubscriptionCapacityViewMetricConverter
   private static final String VALUE = "value";
   private static final String MEASUREMENT_TYPE = "measurement_type";
 
-  private final ObjectMapper objectMapper;
+  private final JsonMapper objectMapper;
 
   @Override
   public String convertToDatabaseColumn(Set<SubscriptionCapacityViewMetric> collection) {
@@ -74,7 +74,7 @@ public class SubscriptionCapacityViewMetricConverter
                     .build());
           });
       return metrics;
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalArgumentException("Error parsing metrics with value: " + s, e);
     }
   }

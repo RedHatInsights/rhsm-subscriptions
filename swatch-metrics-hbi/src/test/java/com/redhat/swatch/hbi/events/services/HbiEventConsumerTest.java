@@ -31,8 +31,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiEvent;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHost;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostCreateUpdateEvent;
@@ -73,6 +71,8 @@ import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @QuarkusTest
 class HbiEventConsumerTest {
@@ -83,7 +83,7 @@ class HbiEventConsumerTest {
   @InjectMock Unleash unleash;
   @Inject @Any InMemoryConnector connector;
   @Inject ApplicationClock clock;
-  @Inject ObjectMapper objectMapper;
+  @Inject JsonMapper objectMapper;
   @InjectSpy HbiHostRelationshipRepository repo;
   @Inject HbiEventOutboxRepository outboxRepository;
   @Inject HbiEventTestHelper hbiEventTestHelper;

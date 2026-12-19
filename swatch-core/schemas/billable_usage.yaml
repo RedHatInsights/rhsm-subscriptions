@@ -66,6 +66,7 @@ properties:
       - marketplace_rate_limit
       - marketplace_customer_not_subscribed
       - marketplace_duplicate_record
+      - marketplace_invalid_license
   billed_on:
     type: string
     format: date-time

@@ -20,8 +20,6 @@
  */
 package com.redhat.swatch.clients.product;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.clients.product.api.model.EngineeringProduct;
 import com.redhat.swatch.clients.product.api.model.EngineeringProductMap;
 import com.redhat.swatch.clients.product.api.model.OperationalProduct;
@@ -37,6 +35,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import tools.jackson.databind.ObjectMapper;
 
 /** Data source for product data that uses static JSON. */
 public class JsonProductDataSource implements ProductDataSource {
@@ -49,29 +48,25 @@ public class JsonProductDataSource implements ProductDataSource {
       String offeringsJsonArray,
       String derivedSkuDataJsonArray,
       String engProdJsonArray) {
-    try {
-      RESTProductTree[] productTrees =
-          objectMapper.readValue(offeringsJsonArray, RESTProductTree[].class);
-      productTreeMap =
-          Arrays.stream(productTrees)
-              .collect(Collectors.toMap(JsonProductDataSource::findSku, Function.identity()));
+    RESTProductTree[] productTrees =
+        objectMapper.readValue(offeringsJsonArray, RESTProductTree[].class);
+    productTreeMap =
+        Arrays.stream(productTrees)
+            .collect(Collectors.toMap(JsonProductDataSource::findSku, Function.identity()));
 
-      RESTProductTree[] derivedSkuTrees =
-          objectMapper.readValue(derivedSkuDataJsonArray, RESTProductTree[].class);
-      derivedProductTreeMap =
-          Arrays.stream(derivedSkuTrees)
-              .collect(Collectors.toMap(JsonProductDataSource::findSku, Function.identity()));
-      EngineeringProductMap[] engineeringProductMaps =
-          objectMapper.readValue(engProdJsonArray, EngineeringProductMap[].class);
-      engineeringProductsMap =
-          Arrays.stream(engineeringProductMaps)
-              .map(EngineeringProductMap::getEntries)
-              .filter(Objects::nonNull)
-              .flatMap(Collection::stream)
-              .collect(Collectors.toMap(SkuEngProduct::getSku, this::getEngineeringProducts));
-    } catch (JsonProcessingException e) {
-      throw new IllegalArgumentException("Error processing provided JSON", e);
-    }
+    RESTProductTree[] derivedSkuTrees =
+        objectMapper.readValue(derivedSkuDataJsonArray, RESTProductTree[].class);
+    derivedProductTreeMap =
+        Arrays.stream(derivedSkuTrees)
+            .collect(Collectors.toMap(JsonProductDataSource::findSku, Function.identity()));
+    EngineeringProductMap[] engineeringProductMaps =
+        objectMapper.readValue(engProdJsonArray, EngineeringProductMap[].class);
+    engineeringProductsMap =
+        Arrays.stream(engineeringProductMaps)
+            .map(EngineeringProductMap::getEntries)
+            .filter(Objects::nonNull)
+            .flatMap(Collection::stream)
+            .collect(Collectors.toMap(SkuEngProduct::getSku, this::getEngineeringProducts));
   }
 
   public Stream<String> getTopLevelSkus() {

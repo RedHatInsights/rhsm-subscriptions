@@ -24,7 +24,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.clients.rbac.RbacApiException;
 import com.redhat.swatch.clients.rbac.RbacService;
 import io.getunleash.Unleash;
@@ -42,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class RbacRolesAugmentorTest {
@@ -61,7 +61,7 @@ class RbacRolesAugmentorTest {
     augmentor.rbacService = rbacService;
 
     identityFactory = new RhIdentityPrincipalFactory();
-    identityFactory.mapper = new ObjectMapper();
+    identityFactory.mapper = JsonMapper.builder().build();
   }
 
   private QuarkusSecurityIdentity securityIdentityForRhIdentityJson(String json) {

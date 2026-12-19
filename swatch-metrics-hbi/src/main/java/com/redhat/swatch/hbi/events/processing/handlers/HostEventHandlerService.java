@@ -23,8 +23,6 @@ package com.redhat.swatch.hbi.events.processing.handlers;
 import static com.redhat.swatch.hbi.events.HbiEventConstants.EVENT_SERVICE_TYPE;
 import static com.redhat.swatch.hbi.events.HbiEventConstants.EVENT_SOURCE;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHost;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostCreateUpdateEvent;
 import com.redhat.swatch.hbi.events.exception.UnrecoverableMessageProcessingException;
@@ -49,6 +47,8 @@ import org.candlepin.subscriptions.json.Event;
 import org.candlepin.subscriptions.json.Event.Sla;
 import org.candlepin.subscriptions.json.Event.Usage;
 import org.candlepin.subscriptions.json.Measurement;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @AllArgsConstructor
 @ApplicationScoped
@@ -57,7 +57,7 @@ public class HostEventHandlerService {
   private final ApplicationClock clock;
   private final FactNormalizer factNormalizer;
   private final HbiHostRelationshipService relationshipService;
-  private final ObjectMapper objectMapper;
+  private final JsonMapper objectMapper;
 
   /**
    * Refresh a host's measurements and create a new Event representing these changes.
@@ -85,7 +85,7 @@ public class HostEventHandlerService {
           facts.isUnmappedGuest(),
           hostRelationship.getLatestHbiEventData());
       return event;
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new UnrecoverableMessageProcessingException(
           "Unable to serialize host data from HBI host.", e);
     }
@@ -138,7 +138,7 @@ public class HostEventHandlerService {
           facts.getHypervisorUuid(),
           facts.isUnmappedGuest(),
           objectMapper.writeValueAsString(hbiHostEvent.getHost()));
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new UnrecoverableMessageProcessingException(
           "Unable to serialize host data from HBI host.", e);
     }

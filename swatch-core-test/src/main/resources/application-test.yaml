@@ -1,3 +1,4 @@
+RHSM_RBAC_URL: http://localhost:8819
 rhsm-subscriptions:
   datasource:
     url: jdbc:hsqldb:mem:testdb

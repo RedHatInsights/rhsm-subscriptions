@@ -22,25 +22,25 @@ package com.redhat.swatch.contract.service;
 
 import static com.redhat.swatch.contract.config.Channels.IT_SUBSCRIPTION_SYNC;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.contract.openapi.model.SubscriptionOutboxEvent;
 import io.smallrye.common.annotation.Blocking;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.reactive.messaging.Incoming;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @ApplicationScoped
 @Slf4j
 public class SubscriptionKafkaMessageConsumer {
 
   @Inject SubscriptionSyncService service;
-  @Inject ObjectMapper mapper;
+  @Inject JsonMapper mapper;
 
   @Blocking
   @Incoming(IT_SUBSCRIPTION_SYNC)
-  public void consumeMessage(String message) throws JsonProcessingException {
+  public void consumeMessage(String message) throws JacksonException {
     log.debug("IT Subscription Kafka consumer was called");
     if (message == null) {
       return;
@@ -48,11 +48,11 @@ public class SubscriptionKafkaMessageConsumer {
     consumeSubscription(message);
   }
 
-  public void consumeSubscription(String message) throws JsonProcessingException {
+  public void consumeSubscription(String message) throws JacksonException {
     SubscriptionOutboxEvent event;
     try {
       event = mapper.readValue(message, SubscriptionOutboxEvent.class);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       log.warn("Unable to read IT Subscription Kafka message from JSON.", e);
       throw e;
     }

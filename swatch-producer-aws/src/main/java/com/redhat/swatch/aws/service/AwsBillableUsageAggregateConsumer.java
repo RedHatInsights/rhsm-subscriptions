@@ -24,6 +24,7 @@ import static com.redhat.swatch.configuration.registry.SubscriptionDefinition.ge
 import static java.util.Optional.ofNullable;
 
 import com.redhat.swatch.aws.config.FeatureFlags;
+import com.redhat.swatch.aws.exception.AwsInvalidLicenseException;
 import com.redhat.swatch.aws.exception.AwsMissingCredentialsException;
 import com.redhat.swatch.aws.exception.AwsThrottlingException;
 import com.redhat.swatch.aws.exception.AwsUnprocessedRecordsException;
@@ -66,6 +67,7 @@ import org.slf4j.MDC;
 import software.amazon.awssdk.services.marketplacemetering.MarketplaceMeteringClient;
 import software.amazon.awssdk.services.marketplacemetering.model.BatchMeterUsageRequest;
 import software.amazon.awssdk.services.marketplacemetering.model.BatchMeterUsageResponse;
+import software.amazon.awssdk.services.marketplacemetering.model.InvalidLicenseException;
 import software.amazon.awssdk.services.marketplacemetering.model.MarketplaceMeteringException;
 import software.amazon.awssdk.services.marketplacemetering.model.ThrottlingException;
 import software.amazon.awssdk.services.marketplacemetering.model.UsageRecord;
@@ -215,6 +217,17 @@ public class AwsBillableUsageAggregateConsumer {
           context.getCustomerId(),
           context.getProductCode(),
           e);
+    } catch (AwsInvalidLicenseException e) {
+      emitErrorStatusOnUsage(
+          billableUsageAggregate, BillableUsage.ErrorCode.MARKETPLACE_INVALID_LICENSE);
+      BillableUsageAggregateLogger.error(
+          log,
+          billableUsageAggregate,
+          "Error sending aws usage due to invalid or inactive license for rhSubscriptionNumber={} awsCustomerId={} awsProductCode={}",
+          context.getRhSubscriptionNumber(),
+          context.getCustomerId(),
+          context.getProductCode(),
+          e);
     } catch (Exception e) {
       emitErrorStatusOnUsage(billableUsageAggregate, BillableUsage.ErrorCode.UNKNOWN);
       BillableUsageAggregateLogger.error(
@@ -302,6 +315,9 @@ public class AwsBillableUsageAggregateConsumer {
           throw new AwsUsageNotAcceptedException(result.status());
         }
       }
+    } catch (InvalidLicenseException e) {
+      rejectedCounter.increment(request.usageRecords().size());
+      throw new AwsInvalidLicenseException(billableUsageAggregate.getLicenseId(), e);
     } catch (ThrottlingException e) {
       rejectedCounter.increment(request.usageRecords().size());
       throw new AwsThrottlingException(request.usageRecords().size());
@@ -318,7 +334,11 @@ public class AwsBillableUsageAggregateConsumer {
     }
   }
 
-  @RetryWithExponentialBackoff(maxRetries = "${AWS_SEND_RETRIES}")
+  // InvalidLicenseException is a permanent rejection: the LicenseArn is invalid, inactive, or does
+  // not match the product. Retrying can never succeed, so abort the retry loop immediately.
+  @RetryWithExponentialBackoff(
+      maxRetries = "${AWS_SEND_RETRIES}",
+      abortOn = InvalidLicenseException.class)
   public BatchMeterUsageResponse send(
       MarketplaceMeteringClient client, BatchMeterUsageRequest request) {
     return client.batchMeterUsage(request);

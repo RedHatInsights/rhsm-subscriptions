@@ -22,11 +22,11 @@ package com.redhat.swatch.contract.product.umb;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import java.io.IOException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import tools.jackson.dataformat.xml.XmlMapper;
 
 class OperationalProductMessageTest {
   @Test
@@ -34,7 +34,7 @@ class OperationalProductMessageTest {
     XmlMapper mapper = CanonicalMessage.createMapper();
     CanonicalMessage actual =
         mapper.readValue(
-            getClass().getClassLoader().getResource("mocked-svc-product-message.xml"),
+            getClass().getClassLoader().getResource("mocked-svc-product-message.xml").openStream(),
             CanonicalMessage.class);
     CanonicalMessage expected =
         CanonicalMessage.builder()
@@ -94,7 +94,7 @@ class OperationalProductMessageTest {
     XmlMapper mapper = CanonicalMessage.createMapper();
     CanonicalMessage actual =
         mapper.readValue(
-            getClass().getClassLoader().getResource("mocked-product-message.xml"),
+            getClass().getClassLoader().getResource("mocked-product-message.xml").openStream(),
             CanonicalMessage.class);
     CanonicalMessage expected =
         CanonicalMessage.builder()

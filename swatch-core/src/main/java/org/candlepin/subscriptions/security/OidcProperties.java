@@ -18,17 +18,15 @@
  * granted to use or replicate Red Hat trademarks that are incorporated
  * in this software or its documentation.
  */
-package com.redhat.swatch.metrics.configuration;
+package org.candlepin.subscriptions.security;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.enterprise.context.Dependent;
-import jakarta.enterprise.inject.Produces;
+import lombok.Data;
+import lombok.ToString;
 
-@Dependent
-public class JsonFactoryConfiguration {
-  @Produces
-  public JsonFactory jsonFactory(ObjectMapper objectMapper) {
-    return new JsonFactory(objectMapper);
-  }
+@Data
+@ToString(exclude = "clientSecret")
+public class OidcProperties {
+  private String issuer;
+  private String clientId;
+  private String clientSecret;
 }

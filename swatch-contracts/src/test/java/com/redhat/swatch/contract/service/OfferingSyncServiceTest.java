@@ -34,8 +34,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.clients.product.ProductService;
 import com.redhat.swatch.clients.product.api.model.AttributeValue;
 import com.redhat.swatch.clients.product.api.model.EngineeringProductMap;
@@ -75,6 +73,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @QuarkusTest
 @QuarkusTestResource(value = WireMockResource.class, restrictToAnnotatedClass = true)
@@ -312,7 +312,7 @@ class OfferingSyncServiceTest {
   }
 
   @Test
-  void testSaveOffering() throws JsonProcessingException {
+  void testSaveOffering() throws JacksonException {
     saveOfferingFromJson();
     var offering = ArgumentCaptor.forClass(OfferingEntity.class);
     verify(repo).persist(offering.capture());
@@ -321,7 +321,7 @@ class OfferingSyncServiceTest {
   }
 
   @Test
-  void testSaveOfferingPersistsDefaultsWhenEnabled() throws JsonProcessingException {
+  void testSaveOfferingPersistsDefaultsWhenEnabled() throws JacksonException {
     when(featureFlags.isResolvedSlaUsageFilteringEnabled()).thenReturn(true);
 
     saveOfferingFromJson();
@@ -333,7 +333,7 @@ class OfferingSyncServiceTest {
   }
 
   @Test
-  void testSaveOfferingKeepsUnmappedValuesEmptyWhenEnabled() throws JsonProcessingException {
+  void testSaveOfferingKeepsUnmappedValuesEmptyWhenEnabled() throws JacksonException {
     when(featureFlags.isResolvedSlaUsageFilteringEnabled()).thenReturn(true);
 
     saveOfferingFromJson(
@@ -346,8 +346,8 @@ class OfferingSyncServiceTest {
     assertEquals(Usage.EMPTY, offering.getValue().getUsage());
   }
 
-  private void saveOfferingFromJson(AttributeValue... attributes) throws JsonProcessingException {
-    ObjectMapper objectMapper = new ObjectMapper();
+  private void saveOfferingFromJson(AttributeValue... attributes) throws JacksonException {
+    JsonMapper objectMapper = JsonMapper.builder().build();
     RESTProductTree product =
         new RESTProductTree()
             .addProductsItem(
@@ -398,7 +398,7 @@ class OfferingSyncServiceTest {
   void testSyncOfferingFromProductEventUmbMessage() throws IOException {
     OfferingEntity testOffering = createTestOffering();
     when(repo.findByIdOptional(any())).thenReturn(Optional.of(testOffering));
-    ObjectMapper mapper = new ObjectMapper();
+    JsonMapper mapper = JsonMapper.builder().build();
     OperationalProductEvent event = mapper.readValue(read(), OperationalProductEvent.class);
     subject.syncProductFromEvent(event);
     var actual = ArgumentCaptor.forClass(OfferingEntity.class);

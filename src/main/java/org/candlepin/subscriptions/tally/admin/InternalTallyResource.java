@@ -173,8 +173,8 @@ public class InternalTallyResource implements InternalTallyApi {
         clock.now().truncatedTo(ChronoUnit.DAYS).minus(eventRetentionDuration);
 
     log.info("Purging event records older than {}", cutoffDate);
-    eventRecordRepository.deleteInBulkEventRecordsByTimestampBefore(cutoffDate);
-    log.info("Event record purge completed successfully");
+    int deletedCount = eventRecordRepository.deleteInBulkEventRecordsByTimestampBefore(cutoffDate);
+    log.info("Event record purge completed successfully, deletedCount={}", deletedCount);
   }
 
   /**

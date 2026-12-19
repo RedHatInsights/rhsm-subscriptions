@@ -84,6 +84,7 @@
           <generateSupportingFiles>false</generateSupportingFiles>
           <configOptions>
             <serializationLibrary>jackson</serializationLibrary>
+            <useJackson3>true</useJackson3>
             <useJakartaEe>true</useJakartaEe>
             <dateLibrary>java8</dateLibrary>
             <hideGenerationTimestamp>true</hideGenerationTimestamp>

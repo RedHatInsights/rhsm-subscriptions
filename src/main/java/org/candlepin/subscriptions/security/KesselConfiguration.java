@@ -20,6 +20,8 @@
  */
 package org.candlepin.subscriptions.security;
 
+import com.redhat.swatch.clients.TokenProvider;
+import com.redhat.swatch.clients.rbac.RbacClientConfig;
 import com.redhat.swatch.kessel.KesselClientConfig;
 import com.redhat.swatch.kessel.KesselMetricsRecorder;
 import com.redhat.swatch.kessel.KesselWorkspaceResolver;
@@ -27,22 +29,21 @@ import com.redhat.swatch.kessel.SwatchKesselApi;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.candlepin.subscriptions.rbac.KesselProperties;
+import org.candlepin.subscriptions.rbac.RbacApiClientConfiguration;
 import org.project_kessel.api.auth.ClientConfigAuth;
-import org.project_kessel.api.auth.OAuth2AuthRequest;
 import org.project_kessel.api.auth.OAuth2ClientCredentials;
 import org.project_kessel.api.auth.OIDCDiscovery;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+@Slf4j
 @Configuration
 public class KesselConfiguration {
 
-  private static final Logger log = LoggerFactory.getLogger(KesselConfiguration.class);
   public static final String KESSEL_API_CLIENT = "kesselServiceClientConfig";
   public static final String KESSEL_API_QUALIFIER = "kesselApiProperties";
 
@@ -54,14 +55,18 @@ public class KesselConfiguration {
 
   @Bean(name = KESSEL_API_CLIENT)
   KesselClientConfig kesselServiceConfig(
-      @Qualifier(KESSEL_API_QUALIFIER) KesselProperties properties,
-      Optional<OAuth2ClientCredentials> oauth2Credentials) {
+      @Qualifier(KESSEL_API_QUALIFIER) KesselProperties properties) {
     return KesselClientConfig.builder()
         .name("kessel")
-        .uri(properties.getEndpoint())
-        .authenticated(!properties.isInsecure() && oauth2Credentials.isPresent())
+        .uri(properties.resolvedEndpoint())
+        .authenticated(properties.isAuthenticated())
         .readTimeout(Duration.ofMillis(properties.getTimeoutMs()))
-        .insecure(properties.isInsecure())
+        .trustStorePath(properties.getTruststore())
+        .trustStorePassword(
+            properties.getTruststorePassword() == null
+                ? null
+                : properties.getTruststorePassword().toCharArray())
+        .trustStoreType(properties.getTruststoreType())
         .timeoutMs(properties.getTimeoutMs())
         .build();
   }
@@ -70,10 +75,10 @@ public class KesselConfiguration {
    * @return shared OIDC client-credentials wiring for service-to-service Bearer auth.
    */
   @Bean
-  public OAuth2ClientCredentials oauth2ClientCredentials(KesselProperties props) {
-    var issuerUrl = props.getAuthOidcIssuer();
-    var clientId = props.getAuthClientId();
-    var clientSecret = props.getAuthClientSecret();
+  public OAuth2ClientCredentials oauth2ClientCredentials(OidcProperties props) {
+    var issuerUrl = props.getIssuer();
+    var clientId = props.getClientId();
+    var clientSecret = props.getClientSecret();
     if (issuerUrl == null
         || issuerUrl.isBlank()
         || clientId == null
@@ -105,15 +110,15 @@ public class KesselConfiguration {
 
   @Bean(initMethod = "init", destroyMethod = "shutdown")
   public SwatchKesselApi kesselAuthorizationClient(
-      KesselProperties props,
       MeterRegistry meterRegistry,
       @Qualifier(KESSEL_API_CLIENT) KesselClientConfig clientConfig,
-      Optional<OAuth2ClientCredentials> oauth2Credentials) {
-    var rbacAuth = oauth2Credentials.map(OAuth2AuthRequest::new).orElse(null);
+      Optional<OAuth2ClientCredentials> oauth2Credentials,
+      @Qualifier(RbacApiClientConfiguration.RBAC_API_CLIENT) RbacClientConfig rbacClientConfig,
+      TokenProvider tokenProvider) {
     KesselMetricsRecorder metricsRecorder = new KesselMicrometerRecorder(meterRegistry);
     return new SwatchKesselApi(
         clientConfig,
-        new KesselWorkspaceResolver(props.getRbacBaseEndpoint(), rbacAuth),
+        new KesselWorkspaceResolver(rbacClientConfig, tokenProvider),
         metricsRecorder,
         oauth2Credentials.orElse(null));
   }

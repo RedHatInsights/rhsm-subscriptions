@@ -120,7 +120,7 @@ spec:
             type: string
         steps:
           - name: check
-            image: quay.io/konflux-ci/task-runner:v4
+            image: quay.io/konflux-ci/task-runner:v5
             script: |
               #!/bin/bash
               FAILED=false
@@ -207,7 +207,7 @@ spec:
             description: "true if component tests should be skipped, false to run"
         steps:
           - name: check
-            image: quay.io/konflux-ci/task-runner:v4
+            image: quay.io/konflux-ci/task-runner:v5
             script: |
               #!/bin/bash
               set -euo pipefail
@@ -299,7 +299,7 @@ spec:
             description: Updated EXTRA_DEPLOY_ARGS with template ref if rhsm component is present
         steps:
           - name: update-args
-            image: quay.io/konflux-ci/task-runner:v4
+            image: quay.io/konflux-ci/task-runner:v5
             script: |
               #!/usr/bin/env bash
               set -euo pipefail
@@ -494,7 +494,7 @@ spec:
           - name: name
             value: git-clone
           - name: bundle
-            value: quay.io/konflux-ci/tekton-catalog/task-git-clone:0.2.6@sha256:56435c615ec932ce7a9e0adef192fba8e7b44d3470807aff7679997cb9e6bcdc
+            value: quay.io/konflux-ci/tekton-catalog/task-git-clone:0.2.7@sha256:cc229a4847578d04f6a01e2081807202f2f440318c983d4660d0c290a938cfea
           - name: kind
             value: task
         resolver: bundles

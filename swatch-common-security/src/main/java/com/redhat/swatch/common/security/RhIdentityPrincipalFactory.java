@@ -20,17 +20,17 @@
  */
 package com.redhat.swatch.common.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Base64;
+import tools.jackson.databind.json.JsonMapper;
 
 @ApplicationScoped
 public class RhIdentityPrincipalFactory {
-  @Inject ObjectMapper mapper;
+  @Inject JsonMapper mapper;
 
   public RhIdentityPrincipal fromHeader(String header) throws IOException {
     return fromJson(new ByteArrayInputStream(Base64.getDecoder().decode(header)), header);

@@ -20,14 +20,13 @@
  */
 package com.redhat.swatch.component.tests.api;
 
-import com.fasterxml.jackson.databind.JavaType;
-import com.fasterxml.jackson.databind.type.TypeFactory;
 import com.redhat.swatch.component.tests.api.dto.KafkaMessage;
 import com.redhat.swatch.component.tests.logging.Log;
 import com.redhat.swatch.component.tests.utils.AwaitilitySettings;
 import com.redhat.swatch.component.tests.utils.AwaitilityUtils;
 import com.redhat.swatch.component.tests.utils.JsonUtils;
 import com.redhat.swatch.component.tests.utils.PooledRestAssured;
+import io.restassured.common.mapper.factory.Jackson3ObjectMapperFactory;
 import io.restassured.config.EncoderConfig;
 import io.restassured.config.ObjectMapperConfig;
 import io.restassured.response.Response;
@@ -41,11 +40,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.type.TypeFactory;
 
 public class KafkaBridgeService extends RestService {
 
-  private static final String CONTENT_TYPE = "application/vnd.kafka.json.v2+json";
+  private static final String CONSUMER_CONTENT_TYPE = "application/vnd.kafka.v2+json";
+  private static final String JSON_CONTENT_TYPE = "application/vnd.kafka.json.v2+json";
   private static final String CONSUMER_GROUP = "component-tests";
+  private static final Jackson3ObjectMapperFactory JSON_MAPPER_FACTORY =
+      (type, charset) -> JsonUtils.getObjectMapper();
 
   // Consumers by topic
   private final Map<String, String> consumers = new HashMap<>();
@@ -111,11 +115,11 @@ public class KafkaBridgeService extends RestService {
             PooledRestAssured.config()
                 .objectMapperConfig(
                     ObjectMapperConfig.objectMapperConfig()
-                        .jackson2ObjectMapperFactory((cls, charset) -> JsonUtils.getObjectMapper()))
+                        .jackson3ObjectMapperFactory(JSON_MAPPER_FACTORY))
                 .encoderConfig(
                     EncoderConfig.encoderConfig()
                         .appendDefaultContentCharsetToContentTypeIfUndefined(false)))
-        .contentType("application/vnd.kafka.json.v2+json")
+        .contentType(JSON_CONTENT_TYPE)
         .body(data)
         .when()
         .post("/topics/" + topic)
@@ -245,7 +249,7 @@ public class KafkaBridgeService extends RestService {
 
   private void createConsumerGroup(String consumerInstance) {
     given()
-        .contentType(CONTENT_TYPE)
+        .contentType(CONSUMER_CONTENT_TYPE)
         .body(
             Map.of(
                 "name",
@@ -268,7 +272,7 @@ public class KafkaBridgeService extends RestService {
 
   private void subscribeToTopic(String consumerInstance, String topic) {
     given()
-        .contentType(CONTENT_TYPE)
+        .contentType(CONSUMER_CONTENT_TYPE)
         .body(Map.of("topics", List.of(topic)))
         .when()
         .post("/consumers/" + CONSUMER_GROUP + "/instances/" + consumerInstance + "/subscription")
@@ -310,7 +314,7 @@ public class KafkaBridgeService extends RestService {
                 Response response =
                     given()
                         .config(PooledRestAssured.keepAliveConfig())
-                        .accept(CONTENT_TYPE)
+                        .accept(JSON_CONTENT_TYPE)
                         .queryParam("timeout", 1000) // Slightly longer timeout to get messages
                         .when()
                         .get(

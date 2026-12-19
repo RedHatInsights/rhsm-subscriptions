@@ -23,13 +23,12 @@ package com.redhat.swatch.azure.http;
 import com.redhat.swatch.azure.file.AzureMarketplaceCredentials.Client;
 import com.redhat.swatch.azure.file.AzureMarketplaceProperties;
 import io.quarkus.oidc.client.OidcClient;
-import io.quarkus.oidc.client.OidcClientConfig;
-import io.quarkus.oidc.client.OidcClientConfig.Grant.Type;
 import io.quarkus.oidc.client.OidcClients;
+import io.quarkus.oidc.client.runtime.OidcClientConfig;
+import io.quarkus.oidc.client.runtime.OidcClientConfig.Grant.Type;
 import io.smallrye.mutiny.Uni;
 import jakarta.ws.rs.client.ClientRequestContext;
 import jakarta.ws.rs.client.ClientRequestFilter;
-import java.util.HashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 
@@ -70,15 +69,15 @@ public class AzureMarketplaceHeaderProvider implements ClientRequestFilter {
   }
 
   private Uni<OidcClient> createOidcClient() {
-    OidcClientConfig cfg = new OidcClientConfig();
-    cfg.setId(clientInfo.getTenantId());
-    cfg.setTokenPath(tokenUrl);
-    cfg.setClientId(clientInfo.getClientId());
-    cfg.getGrant().setType(Type.CLIENT);
-    cfg.getCredentials().setSecret(clientInfo.getClientSecret());
-    var grantOptions = new HashMap<String, Map<String, String>>();
-    grantOptions.put("client", Map.of(AZURE_RESOURCE_GRANT, resourceGrantValue));
-    cfg.setGrantOptions(grantOptions);
+    OidcClientConfig cfg =
+        OidcClientConfig.builder()
+            .id(clientInfo.getTenantId())
+            .tokenPath(tokenUrl)
+            .clientId(clientInfo.getClientId())
+            .grant(Type.CLIENT)
+            .credentials(clientInfo.getClientSecret())
+            .grantOptions(Map.of("client", Map.of(AZURE_RESOURCE_GRANT, resourceGrantValue)))
+            .build();
     return oidcClients.newClient(cfg);
   }
 

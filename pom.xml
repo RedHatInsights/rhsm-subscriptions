@@ -19,26 +19,25 @@
     <codegen.skipIfSpecIsUnchanged>true</codegen.skipIfSpecIsUnchanged>
 
     <!-- Dependencies -->
-    <quarkus.platform.version>3.40.2</quarkus.platform.version>
+    <quarkus.platform.version>4.0.2</quarkus.platform.version>
     <spring.boot.version>4.2.0</spring.boot.version>
-    <resteasy.version>7.0.6.Final</resteasy.version>
-    <!-- Only use as provided in the common dependencies.
-    Spring and Quarkus already provides the compatible Jackson versions -->
-    <jackson.version>2.23.0</jackson.version>
+    <resteasy.version>7.0.7.Final</resteasy.version>
+    <!-- SWATCH-6228: Migrate shared Jackson 2 compile dependencies to Jackson 3.
+    Runtime versions are managed by the Spring Boot and Quarkus BOMs. -->
+    <jackson.version>2.23.1</jackson.version>
     <mapstruct.version>1.6.3</mapstruct.version>
     <slf4j.version>2.0.20</slf4j.version>
     <jakarta.ws.rs-api.version>4.0.0</jakarta.ws.rs-api.version>
     <jakarta.persistence-api.version>3.2.0</jakarta.persistence-api.version>
-    <opentelemetry-api.version>1.68.0</opentelemetry-api.version>
-    <awssdk-bom.version>2.60.0</awssdk-bom.version>
+    <opentelemetry-api.version>1.69.0</opentelemetry-api.version>
+    <awssdk-bom.version>2.61.0</awssdk-bom.version>
     <guava.version>33.8.0-jre</guava.version>
-    <liquibase.version>5.0.4</liquibase.version>
+    <liquibase.version>5.0.5</liquibase.version>
     <postgresql.version>42.7.15</postgresql.version>
     <testcontainers.version>2.0.5</testcontainers.version>
     <junit.version>6.1.3</junit.version>
     <mockito.version>5.25.0</mockito.version>
     <awaitility.version>4.4.0</awaitility.version>
-    <hibernate-orm.version>7.4.17.Final</hibernate-orm.version>
     <hibernate-validator.version>9.2.0.Final</hibernate-validator.version>
     <swagger-ui.version>5.36.0</swagger-ui.version>
     <swagger-parser.version>2.1.49</swagger-parser.version>
@@ -51,20 +50,19 @@
 
     <!-- Plugins -->
     <compiler-plugin.version>3.16.0</compiler-plugin.version>
-    <surefire-plugin.version>3.6.1</surefire-plugin.version>
+    <surefire-plugin.version>3.7.0</surefire-plugin.version>
     <maven-jar-plugin.version>3.5.0</maven-jar-plugin.version>
     <maven-assembly-plugin.version>3.8.0</maven-assembly-plugin.version>
     <exec-maven-plugin.version>3.8.0</exec-maven-plugin.version>
     <openapi-generator.version>7.28.0</openapi-generator.version>
     <lombok.version>1.18.48</lombok.version>
-    <hibernate-jpamodelgen.version>${hibernate-orm.version}</hibernate-jpamodelgen.version>
     <spotless.version>3.12.0</spotless.version>
     <checkstyle.version>3.6.0</checkstyle.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     <maven-antrun-plugin.version>3.2.0</maven-antrun-plugin.version>
     <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
     <swagger-codegen-maven-plugin.version>3.0.86</swagger-codegen-maven-plugin.version>
-    <git-commit-id-maven-plugin.version>10.0.2</git-commit-id-maven-plugin.version>
+    <git-commit-id-maven-plugin.version>10.1.0</git-commit-id-maven-plugin.version>
 
     <!-- Sonar configuration -->
     <sonar.host.url>https://sonarcloud.io</sonar.host.url>

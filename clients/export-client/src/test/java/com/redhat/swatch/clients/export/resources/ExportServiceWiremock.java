@@ -30,14 +30,25 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.common.ConsoleNotifier;
 import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder;
 import com.github.tomakehurst.wiremock.matching.UrlPathPattern;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.file.Path;
 import java.util.UUID;
 
 public class ExportServiceWiremock {
+  private static final String STORE_PASSWORD = "password";
+
   private WireMockServer wireMockServer;
 
   public void start() {
     wireMockServer =
-        new WireMockServer(wireMockConfig().dynamicPort().notifier(new ConsoleNotifier(true)));
+        new WireMockServer(
+            wireMockConfig()
+                .dynamicPort()
+                .dynamicHttpsPort()
+                .keystorePath(tlsResource("server.jks"))
+                .keystorePassword(STORE_PASSWORD)
+                .notifier(new ConsoleNotifier(true)));
     wireMockServer.resetAll();
     wireMockServer.start();
     System.out.printf("Running mock export services on port %d%n", wireMockServer.port());
@@ -53,6 +64,18 @@ public class ExportServiceWiremock {
 
   public String baseUrl() {
     return wireMockServer.baseUrl();
+  }
+
+  public String httpsBaseUrl() {
+    return "https://localhost:" + wireMockServer.httpsPort();
+  }
+
+  public String trustStorePath() {
+    return tlsResource("test-ca.jks").toString();
+  }
+
+  public char[] trustStorePassword() {
+    return STORE_PASSWORD.toCharArray();
   }
 
   public void stubDownloadExportError(UUID id, String application, UUID resource) {
@@ -94,5 +117,18 @@ public class ExportServiceWiremock {
   private UrlPathPattern downloadExportErrorUpload(UUID id, String application, UUID resource) {
     return urlPathEqualTo(
         "/internal/export/v1/" + id + "/" + application + "/" + resource + "/upload");
+  }
+
+  private static String tlsResource(String fileName) {
+    URL resource = ExportServiceWiremock.class.getResource("/tls/" + fileName);
+    if (resource == null) {
+      throw new IllegalStateException("Missing export-client TLS test resource: " + fileName);
+    }
+    try {
+      return Path.of(resource.toURI()).toString();
+    } catch (URISyntaxException e) {
+      throw new IllegalStateException(
+          "Invalid export-client TLS test resource URI: " + fileName, e);
+    }
   }
 }

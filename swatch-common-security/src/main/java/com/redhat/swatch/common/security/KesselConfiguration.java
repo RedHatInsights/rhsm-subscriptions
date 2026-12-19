@@ -20,6 +20,8 @@
  */
 package com.redhat.swatch.common.security;
 
+import com.redhat.swatch.clients.TokenProvider;
+import com.redhat.swatch.clients.rbac.SwatchRbacApi;
 import com.redhat.swatch.kessel.KesselClientConfig;
 import com.redhat.swatch.kessel.KesselMetricsRecorder;
 import com.redhat.swatch.kessel.KesselWorkspaceResolver;
@@ -33,7 +35,6 @@ import jakarta.inject.Singleton;
 import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.project_kessel.api.auth.ClientConfigAuth;
-import org.project_kessel.api.auth.OAuth2AuthRequest;
 import org.project_kessel.api.auth.OAuth2ClientCredentials;
 import org.project_kessel.api.auth.OIDCDiscovery;
 
@@ -42,23 +43,22 @@ import org.project_kessel.api.auth.OIDCDiscovery;
 public class KesselConfiguration {
 
   @Inject KesselProperties properties;
+  @Inject OidcProperties oidcProperties;
   @Inject MeterRegistry meterRegistry;
 
   @Produces
   @Singleton
-  SwatchKesselApi kesselApi() {
+  SwatchKesselApi kesselApi(SwatchRbacApi rbacApi, TokenProvider tokenProvider) {
     String endpoint = properties.resolvedEndpoint();
-    boolean insecure = properties.insecure();
+    boolean authenticated = properties.authenticated();
     long timeoutMs = properties.timeoutMs();
 
     OAuth2ClientCredentials oauth2Credentials = initializeOAuth2Credentials();
-    OAuth2AuthRequest rbacAuth =
-        oauth2Credentials == null ? null : new OAuth2AuthRequest(oauth2Credentials);
     KesselMetricsRecorder metricsRecorder = new KesselMicrometerRecorder(meterRegistry);
     SwatchKesselApi client =
         new SwatchKesselApi(
-            clientConfig(endpoint, insecure, timeoutMs, oauth2Credentials),
-            new KesselWorkspaceResolver(properties.rbacBaseEndpoint(), rbacAuth),
+            clientConfig(endpoint, authenticated, timeoutMs, properties),
+            new KesselWorkspaceResolver(rbacApi.getConfig(), tokenProvider),
             metricsRecorder,
             oauth2Credentials);
     client.init();
@@ -76,13 +76,13 @@ public class KesselConfiguration {
   }
 
   private OAuth2ClientCredentials initializeOAuth2Credentials() {
-    var issuerUrl = properties.authOidcIssuer().filter(s -> !s.isBlank());
-    var clientId = properties.authClientId().filter(s -> !s.isBlank());
-    var clientSecret = properties.authClientSecret().filter(s -> !s.isBlank());
+    var issuerUrl = oidcProperties.issuer().filter(s -> !s.isBlank());
+    var clientId = oidcProperties.clientId().filter(s -> !s.isBlank());
+    var clientSecret = oidcProperties.clientSecret().filter(s -> !s.isBlank());
     if (issuerUrl.isEmpty() || clientId.isEmpty() || clientSecret.isEmpty()) {
       log.info(
-          "OAuth2 credentials not configured; Kessel gRPC will use TLS only, RBAC workspace"
-              + " fetches will be unauthenticated");
+          "OIDC credentials unavailable; authenticated Kessel gRPC calls will fail closed, while"
+              + " workspace lookups continue to use their separate token-provider configuration");
       return null;
     }
     try {
@@ -94,21 +94,25 @@ public class KesselConfiguration {
       return credentials;
     } catch (Exception e) {
       log.warn(
-          "Failed to initialize OAuth2 credentials; Kessel gRPC will use TLS only, workspace"
-              + " lookups will be unauthenticated",
+          "Failed to initialize OIDC credentials; authenticated Kessel gRPC calls will fail closed"
+              + " and workspace lookups will use their separate token-provider configuration",
           e);
       return null;
     }
   }
 
   private KesselClientConfig clientConfig(
-      String endpoint, boolean insecure, long timeoutMs, OAuth2ClientCredentials credentials) {
+      String endpoint, boolean authenticated, long timeoutMs, KesselProperties properties) {
+    char[] trustStorePassword =
+        properties.trustStorePassword().map(String::toCharArray).orElse(null);
     return KesselClientConfig.builder()
         .name("kessel")
         .uri(endpoint)
-        .authenticated(!insecure && credentials != null)
+        .authenticated(authenticated)
         .readTimeout(Duration.ofMillis(timeoutMs))
-        .insecure(insecure)
+        .trustStorePath(properties.trustStorePath().orElse(null))
+        .trustStorePassword(trustStorePassword)
+        .trustStoreType(properties.trustStoreType().orElse(null))
         .timeoutMs(timeoutMs)
         .build();
   }

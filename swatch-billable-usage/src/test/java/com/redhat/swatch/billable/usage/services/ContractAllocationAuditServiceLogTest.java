@@ -27,8 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.clients.contracts.api.model.Contract;
 import com.redhat.swatch.clients.contracts.api.model.Metric;
 import java.time.OffsetDateTime;
@@ -42,6 +40,8 @@ import org.jboss.logmanager.LogContext;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Locks SWATCH-5300 audit log field names for support reconstruction in Sumo. Format follows the
@@ -49,7 +49,7 @@ import org.junit.jupiter.api.Test;
  */
 class ContractAllocationAuditServiceLogTest {
 
-  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+  private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
   private static final LoggerCaptor LOGGER_CAPTOR = new LoggerCaptor();
 
   private final ContractAllocationAuditService allocationAuditService =
@@ -239,7 +239,7 @@ class ContractAllocationAuditServiceLogTest {
     int allocationIndex = auditLogLine.indexOf(" allocation=");
     assertTrue(allocationIndex > 0);
     String json = auditLogLine.substring(allocationIndex + " allocation=".length());
-    return OBJECT_MAPPER.readTree(json);
+    return JSON_MAPPER.readTree(json);
   }
 
   private static BillableUsage awsUsage(Double currentTotal) {
