@@ -51,7 +51,6 @@ import com.redhat.swatch.contract.repository.SubscriptionEntity;
 import com.redhat.swatch.contract.repository.SubscriptionMeasurementKey;
 import com.redhat.swatch.contract.repository.SubscriptionRepository;
 import com.redhat.swatch.contract.test.resources.DisableRbacResource;
-import io.quarkus.panache.common.Sort;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -62,6 +61,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -129,13 +129,12 @@ class CapacityResourceV1Test {
 
   @Test
   void testReportByMetricIdShouldUseQueryBasedOnHeaderAndParameters() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
                 argument.getOrgId().equals("org123")
                     && argument
                         .getHypervisorReportCategory()
-                        .equals(HypervisorReportCategory.NON_HYPERVISOR.toString())),
-            any(Sort.class)))
+                        .equals(HypervisorReportCategory.NON_HYPERVISOR.toString()))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -159,12 +158,55 @@ class CapacityResourceV1Test {
   }
 
   @Test
+  void testReportByMetricIdShouldReportSegmentEffectiveOnEachDay() {
+    // Two segments of the same subscription number: the original covers the whole window and a
+    // renewal starting mid-window. Each day must report the segment effective on that day, and
+    // days covered by both must not sum both segments.
+    var original = enhancedSubscription(createMeasurement("PHYSICAL", METRIC_ID_CORES, 8.0));
+    var renewal = enhancedSubscription(createMeasurement("PHYSICAL", METRIC_ID_CORES, 12.0));
+    var renewalStart = min.plusDays(2).truncatedTo(ChronoUnit.DAYS);
+    renewal.setStartDate(renewalStart);
+    // Cover every snapshot day of the window, including the last one.
+    original.setEndDate(max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    renewal.setEndDate(max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    when(subscriptionRepository.findSegmentsByCriteria(any(DbReportCriteria.class)))
+        .thenReturn(List.of(original, renewal));
+    when(subscriptionRepository.findUnlimitedSegments(any(DbReportCriteria.class)))
+        .thenReturn(List.of());
+
+    CapacityReportByMetricId report =
+        given()
+            .queryParams(
+                "granularity", GranularityType.DAILY.toString(),
+                "beginning", min.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "ending", max.withOffsetSameInstant(ZoneOffset.UTC).toString())
+            .header(RH_IDENTITY_HEADER, CUSTOMER_IDENTITY_HEADER)
+            .get(
+                String.format(
+                    "/api/rhsm-subscriptions/v1/capacity/products/%s/%s",
+                    RHEL_FOR_ARM.getValue(), METRIC_ID_CORES.getValue()))
+            .then()
+            .statusCode(200)
+            .extract()
+            .as(CapacityReportByMetricId.class);
+
+    assertEquals(9, report.getData().size());
+    for (CapacitySnapshotByMetricId snapshot : report.getData()) {
+      var expectedCapacity = snapshot.getDate().isBefore(renewalStart) ? 8.0 : 12.0;
+      assertEquals(
+          expectedCapacity,
+          snapshot.getValue().doubleValue(),
+          "Each day should report the capacity of the segment effective on that day");
+      assertTrue(snapshot.getHasData(), "Every day of the window is covered by a segment");
+    }
+  }
+
+  @Test
   void testReportByMetricIdShouldUseSlaQueryParam() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
                 argument.getOrgId().equals("org123")
-                    && argument.getServiceLevel().equals(ServiceLevelType.PREMIUM.toString())),
-            any(Sort.class)))
+                    && argument.getServiceLevel().equals(ServiceLevelType.PREMIUM.toString()))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -189,11 +231,10 @@ class CapacityResourceV1Test {
 
   @Test
   void testReportByMetricIdShouldUseUsageQueryParam() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
                 argument.getOrgId().equals("org123")
-                    && argument.getUsage().equals(Usage.PRODUCTION.getValue())),
-            any(Sort.class)))
+                    && argument.getUsage().equals(Usage.PRODUCTION.getValue()))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -220,7 +261,7 @@ class CapacityResourceV1Test {
   @ValueSource(booleans = {true, false})
   void testReportByMetricIdShouldHonorSlaUsageFilteringFlag(boolean enabled) {
     when(featureFlags.isResolvedSlaUsageFilteringEnabled()).thenReturn(enabled);
-    when(subscriptionRepository.findByCriteria(any(DbReportCriteria.class), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(any(DbReportCriteria.class)))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -246,21 +287,20 @@ class CapacityResourceV1Test {
     assertTrue(report.getData().getFirst().getHasData());
 
     var criteria = ArgumentCaptor.forClass(DbReportCriteria.class);
-    verify(subscriptionRepository).findByCriteria(criteria.capture(), any(Sort.class));
+    verify(subscriptionRepository).findSegmentsByCriteria(criteria.capture());
     var reportCriteria = criteria.getValue();
     assertEquals(enabled, reportCriteria.isResolvedSlaUsageFiltering());
     assertEquals(ServiceLevel.PREMIUM, reportCriteria.getServiceLevel());
     assertEquals(Usage.PRODUCTION, reportCriteria.getUsage());
-    verify(subscriptionRepository).findUnlimited(reportCriteria);
+    verify(subscriptionRepository).findUnlimitedSegments(reportCriteria);
   }
 
   @Test
   void testReportByMetricIdShouldUseBillingAccountQueryParam() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
                 argument.getOrgId().equals("org123")
-                    && argument.getBillingAccountId().equals("account123456")),
-            any(Sort.class)))
+                    && argument.getBillingAccountId().equals("account123456"))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -285,10 +325,9 @@ class CapacityResourceV1Test {
 
   @Test
   void testReportByMetricIdShouldTreatEmptySlaAsNull() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
-                argument.getOrgId().equals("org123") && isNull(argument.getServiceLevel())),
-            any(Sort.class)))
+                argument.getOrgId().equals("org123") && isNull(argument.getServiceLevel()))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -313,10 +352,9 @@ class CapacityResourceV1Test {
 
   @Test
   void testReportByMetricIdShouldTreatEmptyUsageAsNull() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(
-                argument -> argument.getOrgId().equals("org123") && isNull(argument.getUsage())),
-            any(Sort.class)))
+                argument -> argument.getOrgId().equals("org123") && isNull(argument.getUsage()))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -353,10 +391,12 @@ class CapacityResourceV1Test {
     var cores1 = createMeasurement("PHYSICAL", METRIC_ID_CORES, 8.0);
     var cores2 = createMeasurement("PHYSICAL", METRIC_ID_CORES, 22.0);
 
+    var subscriptionNumbers = new AtomicInteger();
     var subs =
         Stream.of(sock1, sock2, cores1, cores2, hypSock1, hypSock2, hypCore1, hypCore2)
             .map(m ->
                 SubscriptionEntity.builder()
+                    .subscriptionNumber("subscription" + subscriptionNumbers.incrementAndGet())
                     .startDate(min.truncatedTo(ChronoUnit.DAYS).minusSeconds(1))
                     .endDate(max.truncatedTo(ChronoUnit.DAYS).minusSeconds(1))
                     .orgId("org123")
@@ -364,8 +404,8 @@ class CapacityResourceV1Test {
                     .build())
             .toList();
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(subs);
 
     CapacityReportByMetricId report =
@@ -395,10 +435,12 @@ class CapacityResourceV1Test {
     var sock = createMeasurement("PHYSICAL", METRIC_ID_SOCKETS, 2.0);
     var cores = createMeasurement("PHYSICAL", METRIC_ID_CORES, 8.0);
 
+    var subscriptionNumbers = new AtomicInteger();
     var subs =
         Stream.of(hypSock, hypCore, sock, cores)
             .map(m ->
                 SubscriptionEntity.builder()
+                    .subscriptionNumber("subscription" + subscriptionNumbers.incrementAndGet())
                     .startDate(min.truncatedTo(ChronoUnit.DAYS).minusSeconds(1))
                     .endDate(max.truncatedTo(ChronoUnit.DAYS).minusSeconds(1))
                     .orgId("owner123456")
@@ -406,8 +448,8 @@ class CapacityResourceV1Test {
                     .build())
             .toList();
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(subs);
 
     CapacityReportByMetricId report =
@@ -441,8 +483,8 @@ class CapacityResourceV1Test {
 
     List.of(sock, cores, hypCore, hypSock).forEach(newMeasurements::putAll);
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(enhancedSubscription(newMeasurements)));
 
     CapacityReportByMetricId report =
@@ -477,8 +519,8 @@ class CapacityResourceV1Test {
 
     List.of(sock, cores, hypCore, hypSock).forEach(newMeasurements::putAll);
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(enhancedSubscription(newMeasurements)));
 
     CapacityReportByMetricId report =
@@ -513,8 +555,8 @@ class CapacityResourceV1Test {
 
     List.of(sock, cores, hypCore, hypSock).forEach(newMeasurements::putAll);
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(enhancedSubscription(newMeasurements)));
 
     CapacityReportByMetricId report =
@@ -548,8 +590,8 @@ class CapacityResourceV1Test {
 
     List.of(sock, cores, hypCore, hypSock).forEach(newMeasurements::putAll);
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(enhancedSubscription(newMeasurements)));
 
     CapacityReportByMetricId report =
@@ -584,8 +626,8 @@ class CapacityResourceV1Test {
 
     List.of(sock, cores, hypCore, hypSock).forEach(newMeasurements::putAll);
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(enhancedSubscription(newMeasurements)));
 
     CapacityReportByMetricId report =
@@ -630,8 +672,8 @@ class CapacityResourceV1Test {
 
   @Test
   void testReportByMetricIdShouldRespectOffsetAndLimit() {
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -681,8 +723,8 @@ class CapacityResourceV1Test {
     var s = datedSubscription(begin, end);
     s.setSubscriptionMeasurements(basicMeasurement());
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(s));
 
     ExtractableResponse actual =
@@ -727,14 +769,13 @@ class CapacityResourceV1Test {
         OfferingEntity.builder().sku("limitedsku").hasUnlimitedUsage(false).build();
     limited.setOffering(limitedOffering);
 
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
                 argument.getOrgId().equals("org123")
-                    && argument.getMetricId().equals(METRIC_ID_CORES.toString())),
-            any(Sort.class)))
+                    && argument.getMetricId().equals(METRIC_ID_CORES.toString()))))
         .thenReturn(List.of(limited));
 
-    when(subscriptionRepository.findUnlimited(
+    when(subscriptionRepository.findUnlimitedSegments(
             argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(unlimited));
 
@@ -811,8 +852,8 @@ class CapacityResourceV1Test {
     var subscription = datedSubscription(queryDate, max);
     subscription.setSubscriptionMeasurements(basicMeasurement());
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(subscription));
 
     // When: Querying capacity at exactly the subscription start time
@@ -844,8 +885,8 @@ class CapacityResourceV1Test {
     var subscription = datedSubscription(min, queryDate);
     subscription.setSubscriptionMeasurements(basicMeasurement());
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(subscription));
 
     // When: Querying capacity at exactly the subscription end time

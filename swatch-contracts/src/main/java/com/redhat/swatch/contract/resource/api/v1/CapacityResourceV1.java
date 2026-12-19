@@ -49,7 +49,6 @@ import com.redhat.swatch.contract.resteasy.Page;
 import com.redhat.swatch.contract.resteasy.PageLinkCreator;
 import com.redhat.swatch.contract.resteasy.Pageable;
 import com.redhat.swatch.contract.utils.SnapshotTimeAdjuster;
-import io.quarkus.panache.common.Sort;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -63,7 +62,10 @@ import jakarta.ws.rs.core.UriInfo;
 import java.time.OffsetDateTime;
 import java.time.temporal.TemporalAmount;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
@@ -236,9 +238,9 @@ public class CapacityResourceV1 implements CapacityApi {
             .resolvedSlaUsageFiltering(featureFlags.isResolvedSlaUsageFilteringEnabled())
             .build();
 
-    var subscriptions = subscriptionRepository.findByCriteria(dbReportCriteria, Sort.empty());
+    var subscriptions = subscriptionRepository.findSegmentsByCriteria(dbReportCriteria);
     List<SubscriptionEntity> unlimitedSubscriptions =
-        subscriptionRepository.findUnlimited(dbReportCriteria);
+        subscriptionRepository.findUnlimitedSegments(dbReportCriteria);
 
     SnapshotTimeAdjuster timeAdjuster = SnapshotTimeAdjuster.getTimeAdjuster(clock, granularity);
 
@@ -270,38 +272,59 @@ public class CapacityResourceV1 implements CapacityApi {
     int value = 0;
     boolean hasData = false;
 
-    for (SubscriptionEntity subscription : subscriptions) {
-      var begin = subscription.getStartDate();
-      var end = subscription.getEndDate();
-      if (!begin.isAfter(date) && (Objects.isNull(end) || !date.isAfter(end))) {
-        hasData = true;
-        for (var entry : subscription.getSubscriptionMeasurements().entrySet()) {
-          var measurementKey = entry.getKey();
-          var measurementValue = entry.getValue();
-          if (metricId.toString().equalsIgnoreCase(measurementKey.getMetricId())) {
-            if (hypervisorReportCategory.isEmpty()) {
-              value += measurementValue.intValue();
-              continue;
-            }
+    for (SubscriptionEntity subscription : mostRecentSegmentsActiveOn(date, subscriptions)) {
+      hasData = true;
+      for (var entry : subscription.getSubscriptionMeasurements().entrySet()) {
+        var measurementKey = entry.getKey();
+        var measurementValue = entry.getValue();
+        if (metricId.toString().equalsIgnoreCase(measurementKey.getMetricId())) {
+          if (hypervisorReportCategory.isEmpty()) {
+            value += measurementValue.intValue();
+            continue;
+          }
 
-            var measurementType = measurementKey.getMeasurementType();
-            var isNonHypervisorMeasurement = PHYSICAL.equals(measurementType);
-            var isHypervisorMeasurement = HYPERVISOR.equals(measurementType);
+          var measurementType = measurementKey.getMeasurementType();
+          var isNonHypervisorMeasurement = PHYSICAL.equals(measurementType);
+          var isHypervisorMeasurement = HYPERVISOR.equals(measurementType);
 
-            var category = hypervisorReportCategory.get();
-            var isHypervisorCategory = category.equals(HypervisorReportCategory.HYPERVISOR);
-            var isNonHypervisorCategory = category.equals(HypervisorReportCategory.NON_HYPERVISOR);
+          var category = hypervisorReportCategory.get();
+          var isHypervisorCategory = category.equals(HypervisorReportCategory.HYPERVISOR);
+          var isNonHypervisorCategory = category.equals(HypervisorReportCategory.NON_HYPERVISOR);
 
-            if ((isHypervisorCategory && isHypervisorMeasurement)
-                || (isNonHypervisorCategory && isNonHypervisorMeasurement)) {
-              value += measurementValue.intValue();
-            }
+          if ((isHypervisorCategory && isHypervisorMeasurement)
+              || (isNonHypervisorCategory && isNonHypervisorMeasurement)) {
+            value += measurementValue.intValue();
           }
         }
       }
     }
 
     return new CapacitySnapshotByMetricId().date(date).value(value).hasData(hasData);
+  }
+
+  /**
+   * Returns, per subscription number, the segment with the latest start date among those active on
+   * the given date. Renewals can add a newer segment while an older segment still covers earlier
+   * days, so each snapshot day must use the segment effective on that day; keeping both segments
+   * for a day would double-count their measurements.
+   */
+  private static Collection<SubscriptionEntity> mostRecentSegmentsActiveOn(
+      OffsetDateTime date, List<SubscriptionEntity> subscriptions) {
+    Map<String, SubscriptionEntity> mostRecentBySubscriptionNumber = new HashMap<>();
+    for (SubscriptionEntity subscription : subscriptions) {
+      var begin = subscription.getStartDate();
+      var end = subscription.getEndDate();
+      var isActiveOnDate = !begin.isAfter(date) && (Objects.isNull(end) || !date.isAfter(end));
+      if (!isActiveOnDate) {
+        continue;
+      }
+      mostRecentBySubscriptionNumber.merge(
+          subscription.getSubscriptionNumber(),
+          subscription,
+          (current, candidate) ->
+              candidate.getStartDate().isAfter(current.getStartDate()) ? candidate : current);
+    }
+    return mostRecentBySubscriptionNumber.values();
   }
 
   private void validateGranularity(ProductId productId, Granularity granularity) {

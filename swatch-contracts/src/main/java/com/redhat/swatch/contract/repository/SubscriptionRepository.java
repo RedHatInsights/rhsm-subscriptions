@@ -62,6 +62,16 @@ public class SubscriptionRepository
     return find(SubscriptionEntity.class, SubscriptionEntity.buildSearchSpecification(criteria));
   }
 
+  /**
+   * Like findByCriteria, but returns every segment active in the window instead of deduplicating to
+   * the most recent one per subscription number. Used by the capacity report, which resolves the
+   * effective segment per snapshot day.
+   */
+  public List<SubscriptionEntity> findSegmentsByCriteria(DbReportCriteria criteria) {
+    return find(
+        SubscriptionEntity.class, SubscriptionEntity.buildSegmentSearchSpecification(criteria));
+  }
+
   public List<SubscriptionEntity> findByCriteria(DbReportCriteria criteria, Sort sort) {
     return find(
         SubscriptionEntity.class, SubscriptionEntity.buildSearchSpecification(criteria), sort);
@@ -92,6 +102,22 @@ public class SubscriptionRepository
     var criteriaWithoutMetrics =
         dbReportCriteria.toBuilder().metricId(null).hypervisorReportCategory(null).build();
     var searchCriteria = SubscriptionEntity.buildSearchSpecification(criteriaWithoutMetrics);
+    searchCriteria = searchCriteria.and(SubscriptionEntity.hasUnlimitedUsage());
+    return find(SubscriptionEntity.class, searchCriteria);
+  }
+
+  /**
+   * Like findUnlimited, but returns every unlimited segment active in the window instead of
+   * deduplicating to the most recent one per subscription number. Used by the capacity report,
+   * which resolves the effective segment per snapshot day.
+   */
+  public List<SubscriptionEntity> findUnlimitedSegments(DbReportCriteria dbReportCriteria) {
+    // Create criteria without metricId and hypervisorReportCategory to avoid the inner join
+    // on subscription_measurements that would exclude unlimited subscriptions (which don't have
+    // measurements because they're unlimited).
+    var criteriaWithoutMetrics =
+        dbReportCriteria.toBuilder().metricId(null).hypervisorReportCategory(null).build();
+    var searchCriteria = SubscriptionEntity.buildSegmentSearchSpecification(criteriaWithoutMetrics);
     searchCriteria = searchCriteria.and(SubscriptionEntity.hasUnlimitedUsage());
     return find(SubscriptionEntity.class, searchCriteria);
   }

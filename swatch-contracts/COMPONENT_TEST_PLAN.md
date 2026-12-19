@@ -2116,6 +2116,44 @@ This section verifies the automatic contract termination behavior when contracts
 - **Expected Results**:
   - HTTP 400 Bad Request
 
+## Capacity Report Across Subscription Segments
+
+**capacity-report-segments-TC001 - Capacity for a Window Covered by an Older Subscription Segment**
+- **Description**: Verify that a capacity report window keeps reporting the capacity of the subscription segment covering it after a renewal adds a newer segment for the same subscription number. Regression for the most-recent-segment dedup, which used a global MAX(start_date) and discarded the covering segment for windows older than the newest segment, flipping the whole window's usage to on-demand.
+- **Setup**:
+  - User authenticated with a valid org_id
+  - ROSA contract (original segment) with cores capacity covering a past report window
+  - Partner gateway stubbed for the contract's entitlement
+- **Action**: `GET /api/rhsm-subscriptions/v1/capacity/products/{product_id}/{metric_id}`
+- **Test Steps**:
+  1. Sync contracts and verify the covered window reports the original capacity
+  2. Stub a renewal entitlement carrying both segments for the same subscription number (renewed capacity starting after the window) and sync
+  3. Verify two live segments exist for the subscription number and the original segment is not end-dated
+  4. GET capacity for a window at/after the renewal start
+  5. GET capacity for the window still covered by the older segment, with granularity=DAILY
+  6. GET capacity for a window spanning the renewal start, with granularity=DAILY
+- **Expected Results**:
+  - Windows at/after the renewal segment start report the renewed capacity
+  - Windows covered by the older segment keep reporting the original capacity
+  - Every day of a spanning window reports the capacity of the segment effective on that day, without double-counting overlapping days
+  - Every snapshot of the covered window has hasData=true
+
+**capacity-report-segments-TC002 - Unlimited Capacity for a Window Covered by an Older Subscription Segment**
+- **Description**: Verify the same renewal scenario for a subscription with has_unlimited_usage=true; the unlimited branch of the capacity lookup (SubscriptionRepository#findUnlimited) shares the most-recent-segment dedup, so a renewal must not drop unlimited capacity from windows covered by the older segment.
+- **Setup**:
+  - User authenticated with a valid org_id
+  - RHEL offering with has_unlimited_usage=true synced
+  - Original unlimited subscription segment covering a past report window
+- **Action**: `GET /api/rhsm-subscriptions/v1/capacity/products/{product_id}/{metric_id}`
+- **Test Steps**:
+  1. GET capacity for the covered window and verify every snapshot reports infinite quantity
+  2. Create a renewal segment for the same subscription number starting after the window
+  3. GET capacity for the covered window, for a post-renewal window, and for a window spanning the renewal start
+- **Expected Results**:
+  - Both segments report unlimited capacity for their respective windows
+  - Snapshots of the covered window keep reporting infinite quantity after the renewal
+  - Every day of a spanning window reports infinite quantity
+
 ## Capacity Filtering
 **capacity-report-filtering-TC001 - Filter by Service Level**
 - **Description**: Verify capacity filtering by service level
