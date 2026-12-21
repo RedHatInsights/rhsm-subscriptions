@@ -14,6 +14,21 @@
   <name>SWATCH - Clients - Parent</name>
   <packaging>pom</packaging>
 
+  <dependencyManagement>
+    <dependencies>
+      <!-- TODO SWATCH-6228: Migrate this Jackson 2 BOM override when the legacy client modules
+           move to Jackson 3. Aligns Jackson 2 transitives during their build; runtime versions
+           remain managed by the consuming Spring/Quarkus BOMs. -->
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>${jackson.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <modules>
     <module>base-client</module>
     <module>contracts-client</module>

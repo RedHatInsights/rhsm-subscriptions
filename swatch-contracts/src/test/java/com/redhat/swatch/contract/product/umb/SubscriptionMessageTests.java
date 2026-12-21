@@ -23,10 +23,10 @@ package com.redhat.swatch.contract.product.umb;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
+import tools.jackson.dataformat.xml.XmlMapper;
 
 class SubscriptionMessageTests {
   @Test
@@ -34,7 +34,7 @@ class SubscriptionMessageTests {
     XmlMapper mapper = CanonicalMessage.createMapper();
     CanonicalMessage actual =
         mapper.readValue(
-            getClass().getClassLoader().getResource("mocked-subscription-message.xml"),
+            getClass().getClassLoader().getResource("mocked-subscription-message.xml").openStream(),
             CanonicalMessage.class);
     CanonicalMessage expected =
         CanonicalMessage.builder()
@@ -135,7 +135,7 @@ class SubscriptionMessageTests {
     XmlMapper mapper = CanonicalMessage.createMapper();
     CanonicalMessage message =
         mapper.readValue(
-            getClass().getClassLoader().getResource("mocked-subscription-message.xml"),
+            getClass().getClassLoader().getResource("mocked-subscription-message.xml").openStream(),
             CanonicalMessage.class);
     UmbSubscription subscription = message.getPayload().getSync().getSubscription();
 

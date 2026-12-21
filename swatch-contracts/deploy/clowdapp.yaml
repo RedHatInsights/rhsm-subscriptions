@@ -173,6 +173,9 @@ parameters:
   - name: FLOORIST_S3_SNOWPIPE_PATH
     description: Path for dataproduct in snowpipe s3 bucket
     value: 'swatch'
+  - name: SWATCH_KESSEL_GRPC_PORT
+    description: Kessel gRPC port
+    value: '9000'
 #    Environment provides this
   - name: KESSEL_AUTH_OIDC_ISSUER
   - name: READ_ONLY_MODE_ENABLED
@@ -349,6 +352,8 @@ objects:
                 value: ${USER_OPTS_APPEND}
               - name: QUARKUS_LAUNCH_DEVMODE
                 value: ${QUARKUS_LAUNCH_DEVMODE}
+              - name: SWATCH_KESSEL_GRPC_PORT
+                value: ${SWATCH_KESSEL_GRPC_PORT}
               - name: KESSEL_AUTH_OIDC_ISSUER
                 value: ${KESSEL_AUTH_OIDC_ISSUER}
               - name: KESSEL_AUTH_CLIENT_ID

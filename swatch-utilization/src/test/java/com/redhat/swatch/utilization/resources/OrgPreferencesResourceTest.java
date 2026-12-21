@@ -32,7 +32,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.utilization.openapi.model.OrgPreferencesRequest;
 import com.redhat.swatch.utilization.openapi.model.OrgPreferencesResponse;
 import com.redhat.swatch.utilization.service.OrgPreferencesService;
@@ -45,6 +44,7 @@ import org.apache.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
 
 @QuarkusTest
 class OrgPreferencesResourceTest {
@@ -148,7 +148,7 @@ class OrgPreferencesResourceTest {
 
   private static String base64UserIdentity(String orgId, boolean isOrgAdmin) {
     try {
-      var mapper = new ObjectMapper();
+      var mapper = JsonMapper.builder().build();
       var root = mapper.createObjectNode();
       var identity = root.putObject("identity");
       identity.put("type", "User").put("org_id", orgId);

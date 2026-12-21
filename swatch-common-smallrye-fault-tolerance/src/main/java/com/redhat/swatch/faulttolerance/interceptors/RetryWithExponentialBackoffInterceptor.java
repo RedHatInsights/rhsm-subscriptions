@@ -24,7 +24,7 @@ import com.redhat.swatch.faulttolerance.api.RetryWithExponentialBackoff;
 import io.quarkus.arc.AbstractAnnotationLiteral;
 import io.quarkus.arc.runtime.InterceptorBindings;
 import io.quarkus.runtime.configuration.DurationConverter;
-import io.smallrye.faulttolerance.api.FaultTolerance;
+import io.smallrye.faulttolerance.api.TypedGuard;
 import jakarta.annotation.Priority;
 import jakarta.interceptor.AroundInvoke;
 import jakarta.interceptor.Interceptor;
@@ -64,7 +64,7 @@ public class RetryWithExponentialBackoffInterceptor {
     }
 
     var binding = interceptionContext.get();
-    var retry = FaultTolerance.create().withRetry();
+    var retry = TypedGuard.create(Object.class).withRetry();
     getOptionalValue(binding.maxRetries(), Integer.class).ifPresent(retry::maxRetries);
     var duration = getOptionalValue(binding.delay(), Duration.class);
     if (duration.isPresent()) {
@@ -73,6 +73,12 @@ public class RetryWithExponentialBackoffInterceptor {
 
     if (binding.retryOn() != null) {
       retry.retryOn(List.of(binding.retryOn()));
+    }
+
+    // abortOn takes precedence over retryOn, so permanent failures stop the retry loop even when
+    // they also match retryOn.
+    if (binding.abortOn() != null && binding.abortOn().length > 0) {
+      retry.abortOn(List.of(binding.abortOn()));
     }
 
     var exponentialBackoff = retry.withExponentialBackoff();

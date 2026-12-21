@@ -41,8 +41,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.candlepin.subscriptions.billable.usage.BillableUsageAggregate;
 import org.junit.jupiter.api.Assertions;
-import org.testcontainers.shaded.com.fasterxml.jackson.core.JsonProcessingException;
-import org.testcontainers.shaded.com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 public class WireMockResource implements QuarkusTestResourceLifecycleManager {
 
@@ -50,7 +50,7 @@ public class WireMockResource implements QuarkusTestResourceLifecycleManager {
       "/api/swatch-contracts/internal/subscriptions/azureUsageContext";
   private static final String AZURE_AUTHORIZATION = "/";
   private static final String AZURE_SUBMIT_USAGE = "/api/usageEvent";
-  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+  private static final JsonMapper OBJECT_MAPPER = JsonMapper.builder().build();
 
   private WireMockServer wireMockServer;
 
@@ -141,7 +141,7 @@ public class WireMockResource implements QuarkusTestResourceLifecycleManager {
   private String toJson(Object object) {
     try {
       return OBJECT_MAPPER.writeValueAsString(object);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       Assertions.fail(e);
       return null;
     }

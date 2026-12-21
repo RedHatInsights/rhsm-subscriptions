@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.hbi.events.configuration.ApplicationConfiguration;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiEvent;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostCreateUpdateEvent;
@@ -41,7 +40,6 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 class HbiEventProcessorTest {
 
-  @Inject ObjectMapper objectMapper;
   @Inject ApplicationConfiguration config;
   @Inject HbiEventProcessor processor;
   @Inject HbiEventTestHelper hbiEventHelper;

@@ -98,6 +98,18 @@ class RetryWithExponentialBackoffInterceptorTest {
     assertEquals(4, COUNTER.get());
   }
 
+  @Test
+  void testAnnotationUsingAbortOnPropertyShouldNotRetry() {
+    assertThrows(IllegalStateException.class, () -> service.runUsingAbortOnShouldNotRetry());
+    assertEquals(1, COUNTER.get());
+  }
+
+  @Test
+  void testAnnotationUsingAbortOnPropertyShouldRetryOtherExceptions() {
+    assertThrows(RuntimeException.class, () -> service.runUsingAbortOnShouldRetryOthers());
+    assertEquals(4, COUNTER.get());
+  }
+
   @ApplicationScoped
   static class Service {
 
@@ -119,6 +131,20 @@ class RetryWithExponentialBackoffInterceptorTest {
     @RetryWithExponentialBackoff(maxRetries = "3", retryOn = RuntimeException.class)
     void runUsingRetryOnShouldRetry() {
       // run throws a RuntimeException, so it should retry
+      run();
+    }
+
+    @RetryWithExponentialBackoff(maxRetries = "3", abortOn = IllegalStateException.class)
+    void runUsingAbortOnShouldNotRetry() {
+      // IllegalStateException matches the default retryOn of Exception, but abortOn takes
+      // precedence, so the retry loop stops immediately.
+      COUNTER.incrementAndGet();
+      throw new IllegalStateException("Boom!");
+    }
+
+    @RetryWithExponentialBackoff(maxRetries = "3", abortOn = IllegalStateException.class)
+    void runUsingAbortOnShouldRetryOthers() {
+      // run throws a RuntimeException, which does not match abortOn, so it should still retry.
       run();
     }
 

@@ -25,8 +25,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.redhat.swatch.contract.model.PartnerEntitlementsRequest;
 import com.redhat.swatch.contract.openapi.model.PartnerEntitlementContract;
@@ -44,13 +42,15 @@ import jakarta.transaction.Transactional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @QuarkusTest
 @QuarkusTestResource(value = WireMockResource.class, restrictToAnnotatedClass = true)
 class AwsContractLifecycleIntegrationTest {
 
   @Inject ContractService contractService;
-  @Inject ObjectMapper objectMapper;
+  @Inject JsonMapper objectMapper;
   @Inject SubscriptionRepository subscriptionRepository;
   @Inject ContractRepository contractRepository;
   @Inject OfferingRepository offeringRepository;
@@ -157,7 +157,7 @@ class AwsContractLifecycleIntegrationTest {
   }
 
   @Test
-  void testAwsContractLifecycleHandledAppropriately() throws JsonProcessingException {
+  void testAwsContractLifecycleHandledAppropriately() throws JacksonException {
     stubPartnerSubscriptionApi(AWS_PARTNER_API_RESPONSE_CONTRACT_CREATED);
     var status =
         contractService.createPartnerContract(

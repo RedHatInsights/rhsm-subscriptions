@@ -20,13 +20,13 @@
  */
 package com.redhat.swatch.hbi.events.repository.converters;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 import lombok.AllArgsConstructor;
 import org.candlepin.subscriptions.json.Event;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /** JPA AttributeConverter which uses Jackson to map to/from Event JSON. */
 @ApplicationScoped
@@ -34,13 +34,13 @@ import org.candlepin.subscriptions.json.Event;
 @Converter
 public class EventConverter implements AttributeConverter<Event, String> {
 
-  private final ObjectMapper objectMapper;
+  private final JsonMapper objectMapper;
 
   @Override
   public String convertToDatabaseColumn(Event attribute) {
     try {
       return objectMapper.writeValueAsString(attribute);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalArgumentException("Error serializing event", e);
     }
   }
@@ -49,7 +49,7 @@ public class EventConverter implements AttributeConverter<Event, String> {
   public Event convertToEntityAttribute(String dbData) {
     try {
       return objectMapper.readValue(dbData, Event.class);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalArgumentException("Error parsing event", e);
     }
   }

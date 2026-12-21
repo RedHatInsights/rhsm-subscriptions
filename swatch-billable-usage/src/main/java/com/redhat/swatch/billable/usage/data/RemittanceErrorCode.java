@@ -41,6 +41,7 @@ public enum RemittanceErrorCode {
   MARKETPLACE_RATE_LIMIT("marketplace_rate_limit"),
   MARKETPLACE_CUSTOMER_NOT_SUBSCRIBED("marketplace_customer_not_subscribed"),
   MARKETPLACE_DUPLICATE_RECORD("marketplace_duplicate_record"),
+  MARKETPLACE_INVALID_LICENSE("marketplace_invalid_license"),
   SENDING_TO_AGGREGATE_TOPIC("error_sending_to_aggregate_topic");
 
   private static final Map<String, RemittanceErrorCode> VALUE_ENUM_MAP =

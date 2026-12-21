@@ -18,17 +18,17 @@
  * granted to use or replicate Red Hat trademarks that are incorporated
  * in this software or its documentation.
  */
-package com.redhat.swatch.metrics.configuration;
+package com.redhat.swatch.aws.exception;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.enterprise.context.Dependent;
-import jakarta.enterprise.inject.Produces;
+import lombok.Getter;
 
-@Dependent
-public class JsonFactoryConfiguration {
-  @Produces
-  public JsonFactory jsonFactory(ObjectMapper objectMapper) {
-    return new JsonFactory(objectMapper);
+@Getter
+public class AwsInvalidLicenseException extends AwsProducerException {
+
+  private final String licenseArn;
+
+  public AwsInvalidLicenseException(String licenseArn, Exception cause) {
+    super(ErrorCode.AWS_INVALID_LICENSE, String.format("licenseArn=%s", licenseArn), cause);
+    this.licenseArn = licenseArn;
   }
 }

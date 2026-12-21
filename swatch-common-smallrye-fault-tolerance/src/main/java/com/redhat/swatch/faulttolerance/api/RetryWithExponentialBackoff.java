@@ -70,4 +70,11 @@ public @interface RetryWithExponentialBackoff {
   /** Exceptions to be retried on. */
   @Nonbinding
   Class<? extends Throwable>[] retryOn() default Exception.class;
+
+  /**
+   * Exceptions that must abort the retry loop immediately, even when they also match {@link
+   * #retryOn()}. Use this for permanent failures where retrying can never succeed.
+   */
+  @Nonbinding
+  Class<? extends Throwable>[] abortOn() default {};
 }

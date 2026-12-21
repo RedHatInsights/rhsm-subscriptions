@@ -22,7 +22,6 @@ package com.redhat.swatch.contract.config;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.introspect.JacksonAnnotationIntrospector;
 import com.fasterxml.jackson.databind.util.StdDateFormat;
@@ -120,14 +119,14 @@ public class ExportClientConfiguration {
       ExportDelegate exportDelegate,
       RbacDelegate rbacDelegate,
       SubscriptionDataExporterService subscriptionDataExporterService,
-      ObjectMapper objectMapper,
       CsvMapper csvMapper) {
+    var exportObjectMapper = ConsoleCloudEventParser.buildObjectMapper();
     return new ExportRequestHandler(
         exportDelegate,
         rbacDelegate,
         List.of(subscriptionDataExporterService),
-        new ConsoleCloudEventParser(objectMapper),
-        new JsonExportFileWriter(objectMapper),
+        new ConsoleCloudEventParser(exportObjectMapper),
+        new JsonExportFileWriter(exportObjectMapper),
         new CsvExportFileWriter(csvMapper));
   }
 

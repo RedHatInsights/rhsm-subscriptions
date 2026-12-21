@@ -22,8 +22,6 @@ package com.redhat.swatch.utilization.configuration;
 
 import static com.redhat.swatch.common.security.KesselRolesAugmentor.KESSEL_FLAG;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.info.InfoFeatureFlagContributor;
 import com.redhat.swatch.info.UnleashInfoFeatureFlags;
 import com.redhat.swatch.info.model.InfoFeatureFlags;
@@ -36,6 +34,8 @@ import java.util.List;
 import java.util.Optional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
 @ApplicationScoped
@@ -49,7 +49,7 @@ public class FeatureFlags implements InfoFeatureFlagContributor {
   public static final String ORGS_VARIANT = "orgs";
 
   private final Unleash unleash;
-  private final ObjectMapper mapper;
+  private final JsonMapper mapper;
 
   /**
    * Whether the {@value #SEND_NOTIFICATIONS} toggle allows sending for the given notification event
@@ -127,7 +127,7 @@ public class FeatureFlags implements InfoFeatureFlagContributor {
     try {
       return Optional.ofNullable(
           mapper.readValue(payloadValue, SendNotificationVariantPayload.class));
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       log.warn(
           "Failed to parse the payload '{}' for feature flag '{}'",
           payloadValue,

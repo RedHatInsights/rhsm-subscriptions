@@ -20,8 +20,6 @@
  */
 package com.redhat.swatch.contract.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.clients.subscription.api.model.Subscription;
 import com.redhat.swatch.contract.config.ApplicationConfiguration;
 import com.redhat.swatch.contract.config.ProductDenylist;
@@ -65,6 +63,8 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.candlepin.clock.ApplicationClock;
 import org.eclipse.microprofile.faulttolerance.Asynchronous;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @ApplicationScoped
 @Slf4j
@@ -79,7 +79,7 @@ public class SubscriptionSyncService {
   private final OfferingSyncService offeringSyncService;
   private final ContractService contractService;
   private final ApplicationConfiguration properties;
-  private final ObjectMapper objectMapper;
+  private final JsonMapper objectMapper;
   private final ProductDenylist productDenylist;
   private final TransactionalLocks transactionalLocks;
 
@@ -565,7 +565,7 @@ public class SubscriptionSyncService {
             }
             subscriptionService.save(subscription);
           });
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalArgumentException("Error parsing subscriptionsJson", e);
     }
   }

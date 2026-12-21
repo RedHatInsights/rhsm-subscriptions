@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.SecurityContext;
 import java.lang.reflect.Field;
@@ -34,6 +33,7 @@ import java.security.Principal;
 import java.util.Base64;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class OrgIdResolverTest {
 
@@ -49,7 +49,7 @@ class OrgIdResolverTest {
     var identityPrincipalFactory = new RhIdentityPrincipalFactory();
     Field mapperField = RhIdentityPrincipalFactory.class.getDeclaredField("mapper");
     mapperField.setAccessible(true);
-    mapperField.set(identityPrincipalFactory, new ObjectMapper());
+    mapperField.set(identityPrincipalFactory, JsonMapper.builder().build());
 
     orgIdResolver = new OrgIdResolver();
     orgIdResolver.identityPrincipalFactory = identityPrincipalFactory;

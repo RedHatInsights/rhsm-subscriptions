@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -40,6 +41,7 @@ import com.redhat.swatch.aws.exception.DefaultApiException;
 import com.redhat.swatch.aws.exception.SubscriptionCanNotBeDeterminedException;
 import com.redhat.swatch.aws.exception.SubscriptionMissingBillingAccountIdException;
 import com.redhat.swatch.aws.exception.SubscriptionRecentlyTerminatedException;
+import com.redhat.swatch.aws.service.AwsBillableUsageAggregateConsumerTest.SendRetriesProfile;
 import com.redhat.swatch.clients.contracts.api.model.AwsUsageContext;
 import com.redhat.swatch.clients.contracts.api.model.Error;
 import com.redhat.swatch.clients.contracts.api.resources.ApiException;
@@ -52,6 +54,8 @@ import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
 import java.math.BigDecimal;
@@ -62,6 +66,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -81,6 +86,7 @@ import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.services.marketplacemetering.MarketplaceMeteringClient;
 import software.amazon.awssdk.services.marketplacemetering.model.BatchMeterUsageRequest;
 import software.amazon.awssdk.services.marketplacemetering.model.BatchMeterUsageResponse;
+import software.amazon.awssdk.services.marketplacemetering.model.InvalidLicenseException;
 import software.amazon.awssdk.services.marketplacemetering.model.MarketplaceMeteringException;
 import software.amazon.awssdk.services.marketplacemetering.model.ThrottlingException;
 import software.amazon.awssdk.services.marketplacemetering.model.UsageRecord;
@@ -88,6 +94,7 @@ import software.amazon.awssdk.services.marketplacemetering.model.UsageRecordResu
 import software.amazon.awssdk.services.marketplacemetering.model.UsageRecordResultStatus;
 
 @QuarkusTest
+@TestProfile(SendRetriesProfile.class)
 class AwsBillableUsageAggregateConsumerTest {
   private static final String PRODUCT_ID = "rosa";
 
@@ -460,6 +467,33 @@ class AwsBillableUsageAggregateConsumerTest {
   }
 
   @Test
+  void whenInvalidLicenseExceptionThenSetInvalidLicenseErrorCode() throws ApiException {
+    when(featureFlags.useLicense()).thenReturn(true);
+    String licenseId = "arn:aws:license-manager:us-east-1:123:license:expired";
+    BillableUsageAggregate aggregate = createAggregateWithLicense(licenseId);
+    when(contractsApi.getAwsUsageContext(any(), any(), any(), any(), any(), any(), eq(licenseId)))
+        .thenReturn(MOCK_AWS_USAGE_CONTEXT);
+    when(meteringClient.batchMeterUsage(any(BatchMeterUsageRequest.class)))
+        .thenThrow(
+            InvalidLicenseException.builder()
+                .message("Provide valid, active LicenseArns for a single product and retry.")
+                .statusCode(400)
+                .build());
+
+    consumer.process(aggregate);
+
+    verify(meteringClient, times(1)).batchMeterUsage(any(BatchMeterUsageRequest.class));
+    verify(meteringClient).close();
+    verify(billableUsageStatusProducer)
+        .emitStatus(
+            argThat(usage ->
+                BillableUsage.Status.FAILED.equals(usage.getStatus())
+                    && BillableUsage.ErrorCode.MARKETPLACE_INVALID_LICENSE.equals(
+                        usage.getErrorCode())
+                    && licenseId.equals(usage.getLicenseId())));
+  }
+
+  @Test
   void shouldSkipMessageIfAwsContextCannotBeLookedUp() throws ApiException {
     BillableUsageAggregate aggregate =
         createAggregate(
@@ -822,5 +856,12 @@ class AwsBillableUsageAggregateConsumerTest {
                 && "failed".equals(m.getId().getTag("status"))
                 && errorCode.equals(m.getId().getTag("error_code")))
         .findFirst();
+  }
+
+  public static class SendRetriesProfile implements QuarkusTestProfile {
+    @Override
+    public Map<String, String> getConfigOverrides() {
+      return Map.of("AWS_SEND_RETRIES", "3");
+    }
   }
 }

@@ -23,7 +23,6 @@ package com.redhat.swatch.hbi.events;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiEvent;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostCreateUpdateEvent;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiHostDeleteEvent;
@@ -38,13 +37,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import tools.jackson.databind.json.JsonMapper;
 
 @QuarkusTest
 @QuarkusTestResource(PostgresResource.class)
 @QuarkusTestResource(InMemoryMessageBrokerKafkaResource.class)
 class HbiEventDeserializationTest {
 
-  @Inject ObjectMapper objectMapper;
+  @Inject JsonMapper objectMapper;
 
   private static Stream<Arguments> eventTypeDeserializationParams() {
     return Stream.of(
