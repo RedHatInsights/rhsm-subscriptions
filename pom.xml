@@ -62,7 +62,7 @@
     <maven-antrun-plugin.version>3.2.0</maven-antrun-plugin.version>
     <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
     <swagger-codegen-maven-plugin.version>3.0.86</swagger-codegen-maven-plugin.version>
-    <git-commit-id-maven-plugin.version>10.1.0</git-commit-id-maven-plugin.version>
+    <git-commit-id-maven-plugin.version>10.1.1</git-commit-id-maven-plugin.version>
 
     <!-- Sonar configuration -->
     <sonar.host.url>https://sonarcloud.io</sonar.host.url>
