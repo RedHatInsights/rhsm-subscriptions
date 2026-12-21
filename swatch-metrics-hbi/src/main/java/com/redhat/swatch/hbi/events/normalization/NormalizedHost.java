@@ -20,19 +20,9 @@
  */
 package com.redhat.swatch.hbi.events.normalization;
 
-import java.util.Optional;
-import lombok.Setter;
+import java.util.List;
 
-@Setter
-public class NormalizedMeasurements {
-  private Integer cores;
-  private Integer sockets;
+public record NormalizedHost(NormalizedFacts facts, List<NormalizedMeasurement> measurements) {
 
-  public Optional<Integer> getCores() {
-    return Optional.ofNullable(cores);
-  }
-
-  public Optional<Integer> getSockets() {
-    return Optional.ofNullable(sockets);
-  }
+  public record NormalizedMeasurement(String metricId, int value, String productTag) {}
 }

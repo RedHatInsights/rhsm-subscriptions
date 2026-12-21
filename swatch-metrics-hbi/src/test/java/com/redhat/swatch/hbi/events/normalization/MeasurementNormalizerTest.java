@@ -23,12 +23,16 @@ package com.redhat.swatch.hbi.events.normalization;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.redhat.swatch.common.model.HardwareMeasurementType;
 import com.redhat.swatch.hbi.events.configuration.ApplicationConfiguration;
+import com.redhat.swatch.hbi.events.normalization.NormalizedHost.NormalizedMeasurement;
 import com.redhat.swatch.hbi.events.normalization.facts.RhsmFacts;
 import com.redhat.swatch.hbi.events.normalization.facts.SystemProfileFacts;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -54,6 +58,30 @@ class MeasurementNormalizerTest {
     measurementNormalizer = new MeasurementNormalizer(appConfig);
   }
 
+  @Test
+  void emitsZeroForEligibleTagsAndOmitsMetricsWithoutTags() {
+    Host host = mock(Host.class);
+    SystemProfileFacts profile = marketPlaceProfile(2, 2);
+    when(host.getSystemProfileFacts()).thenReturn(profile);
+    String tag = "RHEL for x86";
+    assertEquals(
+        List.of(new NormalizedMeasurement("Sockets", 0, tag)),
+        measurementNormalizer.normalize(
+            host, hostFacts(UUID.randomUUID().toString(), true), Set.of(tag), true));
+  }
+
+  @Test
+  void doesNotRediscoverProductsExcludedFromHostTags() {
+    Host host = mock(Host.class);
+    var profile = physicalSystemProfile(2, 4, Set.of("290"));
+    when(host.getSystemProfileFacts()).thenReturn(profile);
+
+    assertTrue(
+        measurementNormalizer
+            .normalize(host, hostFacts(UUID.randomUUID().toString(), false), Set.of(), true)
+            .isEmpty());
+  }
+
   static Stream<Arguments> physicalCoresProfiles() {
     return Stream.of(
         Arguments.of(physicalSystemProfile(null, null), null),
@@ -72,9 +100,9 @@ class MeasurementNormalizerTest {
   void testNormalizePhysicalCores(SystemProfileFacts systemProfileFacts, Integer expectedCores) {
     RhsmFacts rhsmFacts = rhsmFacts();
     NormalizedFacts normalizedFacts = hostFacts(UUID.randomUUID().toString(), false);
-    NormalizedMeasurements normalized =
-        measurementNormalizer.getMeasurements(
-            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of(), false, false);
+    NormalizedMetricValues normalized =
+        measurementNormalizer.calculateMetricValues(
+            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of());
     assertEquals(expectedCores, normalized.getCores().orElse(null));
   }
 
@@ -128,9 +156,9 @@ class MeasurementNormalizerTest {
       SystemProfileFacts systemProfileFacts, Set<String> tags, Integer expectedCores) {
     RhsmFacts rhsmFacts = rhsmFacts();
     NormalizedFacts normalizedFacts = hostFacts(UUID.randomUUID().toString(), true);
-    NormalizedMeasurements normalized =
-        measurementNormalizer.getMeasurements(
-            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), tags, false, false);
+    NormalizedMetricValues normalized =
+        measurementNormalizer.calculateMetricValues(
+            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), tags);
     assertEquals(expectedCores, normalized.getCores().orElse(null));
   }
 
@@ -139,9 +167,9 @@ class MeasurementNormalizerTest {
     SystemProfileFacts systemProfileFacts = marketPlaceProfile(2, 2);
     RhsmFacts rhsmFacts = rhsmFacts();
     NormalizedFacts normalizedFacts = hostFacts(UUID.randomUUID().toString(), true);
-    NormalizedMeasurements normalized =
-        measurementNormalizer.getMeasurements(
-            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of(), false, false);
+    NormalizedMetricValues normalized =
+        measurementNormalizer.calculateMetricValues(
+            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of());
     // Expect 0 cores for a marketplace system profile
     assertEquals(0, normalized.getCores().orElse(null));
   }
@@ -161,9 +189,9 @@ class MeasurementNormalizerTest {
             "x86_64", systemProfileSockets, systemProfileCorePerSocket, threadsPerCore, null);
     RhsmFacts rhsmFacts = rhsmFacts();
     NormalizedFacts normalizedFacts = hostFacts(UUID.randomUUID().toString(), true);
-    NormalizedMeasurements normalized =
-        measurementNormalizer.getMeasurements(
-            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of(), false, false);
+    NormalizedMetricValues normalized =
+        measurementNormalizer.calculateMetricValues(
+            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of());
     // (sockets * coresPerSocket) / threadsPerCore
     // ceil(12 / 4) = 3
     assertEquals(3, normalized.getCores().orElse(null));
@@ -180,9 +208,9 @@ class MeasurementNormalizerTest {
   void testNormalizeSocketsWhenFactDoesNotExist(SystemProfileFacts systemProfileFacts) {
     RhsmFacts rhsmFacts = rhsmFacts();
     NormalizedFacts normalizedFacts = hostFacts(UUID.randomUUID().toString(), false);
-    NormalizedMeasurements normalized =
-        measurementNormalizer.getMeasurements(
-            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of(), false, false);
+    NormalizedMetricValues normalized =
+        measurementNormalizer.calculateMetricValues(
+            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of());
     assertTrue(normalized.getSockets().isEmpty());
   }
 
@@ -216,14 +244,9 @@ class MeasurementNormalizerTest {
       normalizedFacts = hostFacts(subscriptionManagerId, false);
     }
 
-    NormalizedMeasurements normalized =
-        measurementNormalizer.getMeasurements(
-            normalizedFacts,
-            systemProfileFacts,
-            Optional.of(rhsmFacts),
-            Set.of(),
-            isHypervisor,
-            false);
+    NormalizedMetricValues normalized =
+        measurementNormalizer.calculateMetricValues(
+            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of());
     assertEquals(expectedSockets, normalized.getSockets().orElse(null));
   }
 
@@ -240,9 +263,9 @@ class MeasurementNormalizerTest {
     NormalizedFacts normalizedFacts =
         virtualWithCloudProviderHostFacts(subscriptionManagerId, hypervisorUuid);
 
-    NormalizedMeasurements normalized =
-        measurementNormalizer.getMeasurements(
-            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts()), Set.of(), false, false);
+    NormalizedMetricValues normalized =
+        measurementNormalizer.calculateMetricValues(
+            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts()), Set.of());
     assertEquals(1, normalized.getSockets().orElse(null));
   }
 
@@ -273,14 +296,9 @@ class MeasurementNormalizerTest {
     NormalizedFacts normalizedFacts =
         unmappedVirtualHostFacts(subscriptionManagerId, hypervisorUuid);
 
-    NormalizedMeasurements normalized =
-        measurementNormalizer.getMeasurements(
-            normalizedFacts,
-            systemProfileFacts,
-            Optional.of(rhsmFacts()),
-            productTags,
-            false,
-            true);
+    NormalizedMetricValues normalized =
+        measurementNormalizer.calculateMetricValues(
+            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts()), productTags);
     assertEquals(expectedSockets, normalized.getSockets().orElse(null));
   }
 
@@ -294,9 +312,9 @@ class MeasurementNormalizerTest {
         marketPlaceProfile(systemProfileSockets, systemProfileCorePerSocket);
     NormalizedFacts normalizedFacts = hostFacts(subscriptionManagerId, false);
 
-    NormalizedMeasurements normalized =
-        measurementNormalizer.getMeasurements(
-            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts()), Set.of(), false, false);
+    NormalizedMetricValues normalized =
+        measurementNormalizer.calculateMetricValues(
+            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts()), Set.of());
     assertEquals(0, normalized.getSockets().orElse(null));
   }
 
@@ -315,14 +333,19 @@ class MeasurementNormalizerTest {
     RhsmFacts rhsmFacts = rhsmFacts(unit, null, Set.of());
 
     NormalizedFacts normalizedFacts = hostFacts(UUID.randomUUID().toString(), false);
-    NormalizedMeasurements normalized =
-        measurementNormalizer.getMeasurements(
-            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of(), false, false);
+    NormalizedMetricValues normalized =
+        measurementNormalizer.calculateMetricValues(
+            normalizedFacts, systemProfileFacts, Optional.of(rhsmFacts), Set.of());
     assertEquals(expectedSockets, normalized.getSockets().orElse(null));
     assertEquals(expectedCores, normalized.getCores().orElse(null));
   }
 
   private static SystemProfileFacts physicalSystemProfile(Integer sockets, Integer coresPerSocket) {
+    return physicalSystemProfile(sockets, coresPerSocket, Set.of());
+  }
+
+  private static SystemProfileFacts physicalSystemProfile(
+      Integer sockets, Integer coresPerSocket, Set<String> productIds) {
     return new SystemProfileFacts(
         "host_type",
         "hypervisor_uuid",
@@ -335,7 +358,7 @@ class MeasurementNormalizerTest {
         "arch",
         false,
         false,
-        Set.of());
+        productIds);
   }
 
   private static SystemProfileFacts virtualSystemProfile(
@@ -408,6 +431,7 @@ class MeasurementNormalizerTest {
     return NormalizedFacts.builder()
         .subscriptionManagerId(subscriptionManagerId)
         .isVirtual(false)
+        .isHypervisor(true)
         .build();
   }
 
@@ -417,6 +441,7 @@ class MeasurementNormalizerTest {
         .subscriptionManagerId(subscriptionManagerId)
         .isVirtual(true)
         .hypervisorUuid(hypervisorUuid)
+        .isUnmappedGuest(true)
         .build();
   }
 
