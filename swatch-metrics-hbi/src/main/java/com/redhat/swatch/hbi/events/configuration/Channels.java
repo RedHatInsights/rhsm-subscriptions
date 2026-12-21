@@ -23,6 +23,8 @@ package com.redhat.swatch.hbi.events.configuration;
 public final class Channels {
 
   public static final String HBI_HOST_EVENTS_IN = "hbi-events-in";
+  public static final String HBI_HOST_EVENTS_ORG_ID_IN = "hbi-events-org-id-in";
+  public static final String HBI_HOST_EVENTS_ORG_ID_OUT = "hbi-events-org-id-out";
   public static final String SWATCH_EVENTS_OUT = "swatch-events-out";
 
   private Channels() {}
