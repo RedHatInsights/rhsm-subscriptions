@@ -15,7 +15,7 @@
   <packaging>pom</packaging>
 
   <properties>
-    <hibernate-jpamodelgen.version>8.0.0.CR3</hibernate-jpamodelgen.version>
+    <hibernate-jpamodelgen.version>7.4.18.Final</hibernate-jpamodelgen.version>
   </properties>
 
   <dependencyManagement>
