@@ -21,7 +21,7 @@
 package com.redhat.swatch.hbi.events.services;
 
 import static com.redhat.swatch.hbi.events.HbiEventConstants.EVENTS_METRIC;
-import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_IN;
+import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_ORG_ID_IN;
 
 import com.redhat.swatch.faulttolerance.api.RetryWithExponentialBackoff;
 import com.redhat.swatch.hbi.events.dtos.hbi.HbiEvent;
@@ -67,7 +67,8 @@ public class HbiEventConsumer {
   }
 
   @Timed(TIMED_EVENTS_METRIC)
-  @Incoming(HBI_HOST_EVENTS_IN)
+  // Same event payload as the host-id-keyed topic, but rekeyed by org_id.
+  @Incoming(HBI_HOST_EVENTS_ORG_ID_IN)
   @RetryWithExponentialBackoff(
       maxRetries = "${SWATCH_EVENT_PRODUCER_MAX_ATTEMPTS:1}",
       delay = "${SWATCH_EVENT_PRODUCER_BACK_OFF_INITIAL_INTERVAL:1s}",

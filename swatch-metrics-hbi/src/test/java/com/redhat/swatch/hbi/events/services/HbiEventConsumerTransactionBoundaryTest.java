@@ -20,7 +20,7 @@
  */
 package com.redhat.swatch.hbi.events.services;
 
-import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_IN;
+import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_ORG_ID_IN;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
@@ -67,7 +67,7 @@ class HbiEventConsumerTransactionBoundaryTest {
   @Transactional
   @BeforeEach
   void setup() {
-    hbiEventsIn = connector.source(HBI_HOST_EVENTS_IN);
+    hbiEventsIn = connector.source(HBI_HOST_EVENTS_ORG_ID_IN);
     repo.deleteAll();
     outboxRepository.deleteAll();
 

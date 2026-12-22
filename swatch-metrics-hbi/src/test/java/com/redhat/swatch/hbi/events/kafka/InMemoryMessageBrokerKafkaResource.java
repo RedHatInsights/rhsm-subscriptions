@@ -21,6 +21,8 @@
 package com.redhat.swatch.hbi.events.kafka;
 
 import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_IN;
+import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_ORG_ID_IN;
+import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_ORG_ID_OUT;
 import static com.redhat.swatch.hbi.events.configuration.Channels.SWATCH_EVENTS_OUT;
 
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
@@ -36,6 +38,8 @@ public class InMemoryMessageBrokerKafkaResource implements QuarkusTestResourceLi
   public Map<String, String> start() {
     Map<String, String> env = new HashMap<>();
     env.putAll(InMemoryConnector.switchIncomingChannelsToInMemory(HBI_HOST_EVENTS_IN));
+    env.putAll(InMemoryConnector.switchIncomingChannelsToInMemory(HBI_HOST_EVENTS_ORG_ID_IN));
+    env.putAll(InMemoryConnector.switchOutgoingChannelsToInMemory(HBI_HOST_EVENTS_ORG_ID_OUT));
     env.putAll(InMemoryConnector.switchOutgoingChannelsToInMemory(SWATCH_EVENTS_OUT));
     return env;
   }
