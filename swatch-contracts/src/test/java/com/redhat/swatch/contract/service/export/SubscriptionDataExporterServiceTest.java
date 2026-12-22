@@ -352,6 +352,10 @@ class SubscriptionDataExporterServiceTest {
       assertEquals(ServiceLevel.PREMIUM.getValue(), csvItem.getServiceLevel());
       assertEquals(Usage.PRODUCTION.getValue(), csvItem.getUsage());
       assertEquals(7.0, csvItem.getQuantity());
+      if (withMeasurements) {
+        assertEquals(0.0, csvItem.getCapacity());
+        assertEquals(5.0, csvItem.getHypervisorCapacity());
+      }
     });
 
     assertEquals(serviceLevel, capacityViewItem.getServiceLevel());
