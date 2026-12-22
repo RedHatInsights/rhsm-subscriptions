@@ -20,7 +20,7 @@
 
     <!-- Dependencies -->
     <quarkus.platform.version>4.0.2</quarkus.platform.version>
-    <spring.boot.version>4.2.0</spring.boot.version>
+    <spring.boot.version>4.2.1</spring.boot.version>
     <resteasy.version>7.0.7.Final</resteasy.version>
     <!-- SWATCH-6228: Migrate shared Jackson 2 compile dependencies to Jackson 3.
     Runtime versions are managed by the Spring Boot and Quarkus BOMs. -->
