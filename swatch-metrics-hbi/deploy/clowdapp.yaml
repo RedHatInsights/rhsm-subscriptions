@@ -64,7 +64,9 @@ parameters:
   - name: KAFKA_HBI_EVENTS_ORG_ID_REPLICAS
     value: '1'
   - name: KAFKA_HBI_EVENTS_ORG_ID_PARTITIONS
-    value: '1'
+    value: '10'
+  - name: SWATCH_ORG_ID_CONSUMER_CONCURRENCY
+    value: '10'
   - name: KAFKA_SERVICE_INSTANCE_TOPIC
     value: 'platform.rhsm-subscriptions.service-instance-ingress'
   - name: KAFKA_SERVICE_INSTANCE_REPLICAS
@@ -232,6 +234,8 @@ objects:
               value: ${SWATCH_EVENT_PRODUCER_MAX_ATTEMPTS}
             - name: HBI_HOST_EVENT_ORG_ID_TOPIC
               value: ${KAFKA_HBI_EVENTS_ORG_ID_TOPIC}
+            - name: SWATCH_ORG_ID_CONSUMER_CONCURRENCY
+              value: ${SWATCH_ORG_ID_CONSUMER_CONCURRENCY}
             - name: HOST_LAST_SYNC_THRESHOLD
               value: ${HOST_LAST_SYNC_THRESHOLD}
             - name: USE_CPU_SYSTEM_FACTS_FOR_ALL_PRODUCTS
