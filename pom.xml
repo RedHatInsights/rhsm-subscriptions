@@ -20,7 +20,7 @@
 
     <!-- Dependencies -->
     <quarkus.platform.version>4.0.2</quarkus.platform.version>
-    <spring.boot.version>4.2.0</spring.boot.version>
+    <spring.boot.version>4.2.1</spring.boot.version>
     <resteasy.version>7.0.7.Final</resteasy.version>
     <!-- SWATCH-6228: Migrate shared Jackson 2 compile dependencies to Jackson 3.
     Runtime versions are managed by the Spring Boot and Quarkus BOMs. -->
@@ -37,7 +37,7 @@
     <testcontainers.version>2.0.5</testcontainers.version>
     <junit.version>6.1.3</junit.version>
     <mockito.version>5.25.0</mockito.version>
-    <awaitility.version>4.4.0</awaitility.version>
+    <awaitility.version>4.4.1</awaitility.version>
     <hibernate-validator.version>9.2.0.Final</hibernate-validator.version>
     <swagger-ui.version>5.36.0</swagger-ui.version>
     <swagger-parser.version>2.1.49</swagger-parser.version>

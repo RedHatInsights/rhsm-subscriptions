@@ -54,9 +54,9 @@ public class SubscriptionCsvDataMapperService
           var item = buildSubscriptionItem(dataItem);
           item.setMetricId(m.getMetricId());
           if (SubscriptionCapacityViewRepository.PHYSICAL.equals(m.getMeasurementType())) {
-            item.setHypervisorCapacity(m.getCapacity());
-          } else {
             item.setCapacity(m.getCapacity());
+          } else {
+            item.setHypervisorCapacity(m.getCapacity());
           }
           return (Object) item;
         })
