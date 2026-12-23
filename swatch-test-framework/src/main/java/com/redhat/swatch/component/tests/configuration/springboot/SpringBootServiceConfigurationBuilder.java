@@ -30,11 +30,23 @@ public final class SpringBootServiceConfigurationBuilder
         SpringBootServiceConfiguration> {
 
   private static final String EXPECTED_OUTPUT = "springboot.expected-log";
+  private static final String TARGET = "springboot.target";
+  private static final String BASE_URL = "springboot.base-url";
+  private static final String MANAGEMENT_URL = "springboot.management-url";
+  private static final String VERSION_PATH = "springboot.version-path";
+  private static final String EXPECTED_ARTIFACT = "springboot.expected-artifact";
+  private static final String EXPECTED_VERSION = "springboot.expected-version";
 
   @Override
   public SpringBootServiceConfiguration build() {
     SpringBootServiceConfiguration config = new SpringBootServiceConfiguration();
     loadString(EXPECTED_OUTPUT, a -> a.expectedLog()).ifPresent(config::setExpectedLog);
+    loadString(TARGET, a -> a.target()).ifPresent(config::setTarget);
+    loadString(BASE_URL, a -> a.baseUrl()).ifPresent(config::setBaseUrl);
+    loadString(MANAGEMENT_URL, a -> a.managementUrl()).ifPresent(config::setManagementUrl);
+    loadString(VERSION_PATH, a -> a.versionPath()).ifPresent(config::setVersionPath);
+    loadString(EXPECTED_ARTIFACT, a -> a.expectedArtifact()).ifPresent(config::setExpectedArtifact);
+    loadString(EXPECTED_VERSION, a -> a.expectedVersion()).ifPresent(config::setExpectedVersion);
     return config;
   }
 
