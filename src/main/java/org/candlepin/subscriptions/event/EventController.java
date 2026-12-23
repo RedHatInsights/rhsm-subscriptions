@@ -196,7 +196,7 @@ public class EventController {
             }));
         log.debug("Adding/Updating {} metric events", savedEvents.size());
       }
-    } catch (Exception _) {
+    } catch (Exception saveAllException) {
       log.warn(
           "Failed to save events. Retrying individually {} events.", result.indexedEvents.size());
       for (Pair<Event, Integer> indexedPair : result.indexedEvents) {
