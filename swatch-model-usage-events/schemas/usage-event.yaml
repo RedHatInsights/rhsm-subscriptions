@@ -77,9 +77,9 @@ properties:
             - RHEL for x86
             - rhel-for-x86-els-unconverted
             - OpenShift Container Platform
-    required:
-      - value
-      - metric_id
+      required:
+        - value
+        - metric_id
 required:
   - org_id
   - service_type

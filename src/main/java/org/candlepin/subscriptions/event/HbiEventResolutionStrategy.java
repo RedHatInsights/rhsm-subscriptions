@@ -30,6 +30,13 @@ import org.candlepin.subscriptions.db.model.EventRecord;
 import org.candlepin.subscriptions.json.Event;
 import org.springframework.stereotype.Component;
 
+/**
+ * Resolves incoming HBI (Host-Based Inventory) {@link org.candlepin.subscriptions.json.Event}
+ * messages by deduplicating against existing records in the DB. An HBI event is a duplicate if an
+ * {@link org.candlepin.subscriptions.db.model.EventRecord} with the same {@link
+ * org.candlepin.subscriptions.db.model.EventKey} (orgId, instanceId, timestamp) already exists;
+ * duplicates are silently dropped. Non-duplicate events are saved as new records.
+ */
 @Component
 @Slf4j
 public class HbiEventResolutionStrategy implements EventResolutionStrategy {

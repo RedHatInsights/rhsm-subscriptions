@@ -21,72 +21,28 @@
 package org.candlepin.subscriptions.event;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
-import org.candlepin.subscriptions.db.EventRecordRepository;
-import org.candlepin.subscriptions.db.model.EventKey;
 import org.candlepin.subscriptions.db.model.EventRecord;
 import org.candlepin.subscriptions.json.Event;
-import org.candlepin.subscriptions.json.Measurement;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Responsible for resolving conflicting {@link org.candlepin.subscriptions.db.model.EventRecord}s
- * for incoming {@link org.candlepin.subscriptions.json.Event} messages and resolving them. A
- * conflict occurs when an incoming event shares the same {@link EventKey} as existing event records
- * in the DB. Since event records can share the same org_id, timestamp, and instance_id, all
- * existing matching records will be included during resolution.
+ * Dispatches incoming {@link org.candlepin.subscriptions.json.Event} messages to the appropriate
+ * {@link EventResolutionStrategy} for conflict resolution. Each strategy determines which events it
+ * supports via {@link EventResolutionStrategy#supports(Event)} and handles resolution
+ * independently.
  *
- * <p>Event conflict resolution is also done based on product tags since buckets are product_id
- * (tag) based and measurements apply to each bucket.
- *
- * <pre>
- * Example Conflict/Resolutions:
- *
- * No Conflicts
- *  - Incoming event is valid and no resolution required.
- * Conflicting event with equal measurements
- *  - Incoming Event is ignored.
- * Conflicting event with different measurements
- *  - EventRecord added with a negative accumulative measurement value
- *  - e.g. An incoming event has a measurement of 10 cores. An existing EventRecord matching
- *         the incoming event's Event Key has a measurement of 20 cores. An EventRecord would
- *         be created with a cores value of -10 and another EventRecord created to apply the
- *         new value of 20 cores.
- * Conflicting event with different product tags.
- *  - Amendments are created based on measurement coverage for each included tag.
- *  - e.g. An incoming event has a measurement of 6 cores for tags T1 and T2. An existing
- *         EventRecord, matching the incoming EventKey, has a measurement of 6 cores for
- *         tag T1. In this case, since the existing event already has a cores measurement
- *         for T1, a DEDUCTION event (cores: -6) will be created for T1's cores value, and
- *         the incoming Event will be persisted as is. This ensure that both T1 and T2's
- *         cores values will remain at 6.
- * </pre>
+ * @see PaygEventResolutionStrategy
+ * @see HbiEventResolutionStrategy
  */
-@Slf4j
 @Component
 public class EventConflictResolver {
 
-  private final EventRecordRepository eventRecordRepository;
-  private final ResolvedEventMapper resolvedEventMapper;
-  private final EventNormalizer normalizer;
   private final List<EventResolutionStrategy> strategies;
 
   @Autowired
-  public EventConflictResolver(
-      EventRecordRepository eventRecordRepository,
-      ResolvedEventMapper resolvedEventMapper,
-      List<EventResolutionStrategy> strategies) {
-    this.eventRecordRepository = eventRecordRepository;
-    this.resolvedEventMapper = resolvedEventMapper;
-    this.normalizer = new EventNormalizer(resolvedEventMapper);
+  public EventConflictResolver(List<EventResolutionStrategy> strategies) {
     this.strategies = strategies;
   }
 
@@ -100,41 +56,5 @@ public class EventConflictResolver {
       }
     }
     return result;
-  }
-
-  private Map<EventKey, List<Event>> getConflictingEvents(Set<EventKey> eventKeys) {
-    return eventRecordRepository.findConflictingEvents(eventKeys).stream()
-        .map(EventRecord::getEvent)
-        .flatMap(event -> normalizer.flattenEventUsage(event).stream())
-        .collect(
-            Collectors.groupingBy(EventKey::fromEvent, LinkedHashMap::new, Collectors.toList()));
-  }
-
-  private Event createRecordFrom(Event from) {
-    Event target = new Event();
-    resolvedEventMapper.update(target, from);
-    return target;
-  }
-
-  private boolean amendmentRequired(Event incomingEvent, Event resolvedEvent, String metricId) {
-    UsageDescriptor incomingEventDescriptor = new UsageDescriptor(incomingEvent);
-    UsageDescriptor resolvedEventDescriptor = new UsageDescriptor(resolvedEvent);
-
-    Measurement incomingMeasurement = findMeasurement(incomingEvent, metricId);
-    Measurement conflictingMeasurement = findMeasurement(resolvedEvent, metricId);
-    boolean measurementEqual =
-        Objects.equals(incomingMeasurement.getValue(), conflictingMeasurement.getValue());
-
-    return !measurementEqual || !incomingEventDescriptor.equals(resolvedEventDescriptor);
-  }
-
-  private Measurement findMeasurement(Event event, String metricId) {
-    return event.getMeasurements().stream()
-        .filter(m -> StringUtils.equals(m.getMetricId(), metricId))
-        .findFirst()
-        .orElseThrow(() ->
-            new RuntimeException(
-                String.format(
-                    "Could not find measurement metricId=%s for event=%s", metricId, event)));
   }
 }

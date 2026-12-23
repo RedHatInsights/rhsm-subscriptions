@@ -24,8 +24,16 @@ import java.util.List;
 import org.candlepin.subscriptions.db.model.EventRecord;
 import org.candlepin.subscriptions.json.Event;
 
+/**
+ * Strategy for resolving incoming {@link Event} messages into persisted {@link EventRecord}s.
+ * Implementations declare which events they handle via {@link #supports(Event)} and perform the
+ * actual conflict resolution in {@link #resolve(List)}.
+ */
 public interface EventResolutionStrategy {
+
+  /** Returns true if this strategy should handle the given event. */
   boolean supports(Event event);
 
+  /** Resolves the given events into a list of {@link EventRecord}s ready for persistence. */
   List<EventRecord> resolve(List<Event> event);
 }

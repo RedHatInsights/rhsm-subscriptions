@@ -96,7 +96,10 @@ public class EventNormalizer {
     // Skipping the flattening if it has already happened but separating the measurements into
     // different events
     if (measurementsAlreadyTagged) {
-      return measurements.stream().map(m -> create(event, m.getProductTag(), m)).toList();
+      return measurements.stream()
+          .filter(m -> isSupportedByTag(m.getProductTag(), m.getMetricId()))
+          .map(m -> create(event, m.getProductTag(), m))
+          .toList();
     }
 
     Set<String> tags = Objects.isNull(event.getProductTag()) ? Set.of() : event.getProductTag();
@@ -204,6 +207,12 @@ public class EventNormalizer {
         .map(Variant::getSubscription)
         .map(SubscriptionDefinition::isPaygEligible)
         .orElse(false);
+  }
+
+  private boolean isSupportedByTag(String tag, String metricId) {
+    return MetricIdUtils.getMetricIdsFromConfigForTag(tag)
+        .map(MetricId::toUpperCaseFormatted)
+        .anyMatch(id -> id.equals(MetricIdUtils.toUpperCaseFormatted(metricId)));
   }
 
   private Event create(Event from, String tag, Measurement measurement) {

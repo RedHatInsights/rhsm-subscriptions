@@ -378,7 +378,7 @@ class EventControllerTest {
   }
 
   @Test
-  void testPersistServiceInstancesRetryFailedEventsSavesUntilError() throws Exception {
+  void testPersistServiceInstancesRetryStopsAndThrowsOnFirstIndividualFailure() throws Exception {
     List<String> eventRecords = new ArrayList<>();
     eventRecords.add(eventRecord1);
     eventRecords.add(eventRecord2);
@@ -391,22 +391,25 @@ class EventControllerTest {
     List<EventRecord> failedEventList = List.of(record1, record2, record5);
     List<EventRecord> event1List = List.of(record1);
     List<EventRecord> event2List = List.of(record2);
-    List<EventRecord> event5List = List.of(record5);
 
     when(eventRecordRepository.saveAll(failedEventList)).thenThrow(new RuntimeException());
     when(eventRecordRepository.saveAll(event1List)).thenReturn(event1List);
-    // Throw an exception on the second record — it is logged and processing continues
+    // Throw on the second record — processing stops and BLIFE is thrown
     when(eventRecordRepository.saveAll(event2List)).thenThrow(new RuntimeException());
 
-    // No exception propagates; the failed event is logged and skipped
-    eventController.persistServiceInstances(eventRecords);
+    // BatchListenerFailedException is thrown so Kafka retries from the failed index
+    BatchListenerFailedException ex =
+        assertThrows(
+            BatchListenerFailedException.class,
+            () -> eventController.persistServiceInstances(eventRecords));
+    assertEquals(1, ex.getIndex());
 
-    // All events are attempted individually, including event5
-    verify(eventRecordRepository, times(4)).saveAll(any());
+    // event1 was saved, event2 was attempted, event5 was NOT attempted (loop stopped)
+    verify(eventRecordRepository, times(3)).saveAll(any());
     verify(eventRecordRepository).saveAll(failedEventList);
     verify(eventRecordRepository).saveAll(event1List);
     verify(eventRecordRepository).saveAll(event2List);
-    verify(eventRecordRepository).saveAll(event5List);
+    verify(eventRecordRepository, never()).saveAll(List.of(record5));
   }
 
   @Test

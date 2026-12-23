@@ -183,6 +183,8 @@ public class EventController {
       throws BatchListenerFailedException {
     ServiceInstancesResult result = parseServiceInstancesResult(eventJsonList);
     List<EventRecord> savedEvents = new ArrayList<>();
+    Optional<Integer> failedSaveIndex = Optional.empty();
+
     try {
       if (!result.indexedEvents.isEmpty()) {
         // Check to see if any of the incoming Events are in conflict and if so, resolve them.
@@ -194,10 +196,10 @@ public class EventController {
             }));
         log.debug("Adding/Updating {} metric events", savedEvents.size());
       }
-    } catch (Exception saveAllException) {
+    } catch (Exception _) {
       log.warn(
           "Failed to save events. Retrying individually {} events.", result.indexedEvents.size());
-      result.indexedEvents.forEach(indexedPair -> {
+      for (Pair<Event, Integer> indexedPair : result.indexedEvents) {
         try {
           savedEvents.addAll(
               transactionHandler.runInNewTransaction(() ->
@@ -209,16 +211,26 @@ public class EventController {
               "Failed to save individual event record: {} with error {}.",
               indexedPair.getKey(),
               ExceptionUtils.getStackTrace(individualSaveException));
+          // Stop on the first failure and let Kafka retry from this index. Continuing past a
+          // failure risks duplicate PAYG deduction events when Kafka reprocesses the batch.
+          failedSaveIndex = Optional.of(indexedPair.getValue());
+          break;
         }
-      });
+      }
     }
 
     if (featureFlags.isEnabled(FeatureFlags.ENABLE_EVENT_DRIVEN_TALLY)) {
       usageEventProducer.produceUsageEvents(savedEvents);
     }
+
     // create the ingested usage metrics for created events
     updateIngestedUsage(savedEvents);
 
+    if (failedSaveIndex.isPresent()) {
+      throw new BatchListenerFailedException(
+          "Failed to save individual event record. Retrying from failed index.",
+          failedSaveIndex.get());
+    }
     if (result
         .failedOnIndex
         .map(index -> index.compareTo(eventJsonList.size() - 1) < 0)
@@ -394,12 +406,24 @@ public class EventController {
   private void updateIngestedUsage(List<EventRecord> eventRecords) {
     for (EventRecord eventRecord : eventRecords) {
       Event event = eventRecord.getEvent();
-      if (event.getProductTag() == null || event.getMeasurements() == null) {
-        continue;
+      if (event.getMeasurements() != null) {
+        updateMeasurementsForEvent(event);
       }
+    }
+  }
+
+  private void updateMeasurementsForEvent(Event event) {
+    if (event.getProductTag() != null && !event.getProductTag().isEmpty()) {
       for (String tag : event.getProductTag()) {
         for (Measurement measurement : event.getMeasurements()) {
           updateIngestedUsageCounterFor(event, tag, measurement);
+        }
+      }
+    } else {
+      // HBI events set productTag on individual measurements rather than on the top-level event.
+      for (Measurement measurement : event.getMeasurements()) {
+        if (measurement.getProductTag() != null) {
+          updateIngestedUsageCounterFor(event, measurement.getProductTag(), measurement);
         }
       }
     }

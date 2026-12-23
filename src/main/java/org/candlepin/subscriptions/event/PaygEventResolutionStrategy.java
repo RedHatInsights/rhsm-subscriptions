@@ -38,6 +38,39 @@ import org.candlepin.subscriptions.json.Event.AmendmentType;
 import org.candlepin.subscriptions.json.Measurement;
 import org.springframework.stereotype.Component;
 
+/**
+ * Resolves conflicting {@link org.candlepin.subscriptions.db.model.EventRecord}s for PAYG (non-HBI)
+ * incoming {@link org.candlepin.subscriptions.json.Event} messages. A conflict occurs when an
+ * incoming event shares the same {@link org.candlepin.subscriptions.db.model.EventKey} as existing
+ * event records in the DB. Since event records can share the same org_id, timestamp, and
+ * instance_id, all existing matching records are included during resolution.
+ *
+ * <p>Conflict resolution is done per product tag since buckets are product_id (tag) based and
+ * measurements apply to each bucket.
+ *
+ * <pre>
+ * Example Conflict/Resolutions:
+ *
+ * No Conflicts
+ *  - Incoming event is valid and no resolution required.
+ * Conflicting event with equal measurements
+ *  - Incoming Event is ignored.
+ * Conflicting event with different measurements
+ *  - EventRecord added with a negative accumulative measurement value
+ *  - e.g. An incoming event has a measurement of 10 cores. An existing EventRecord matching
+ *         the incoming event's Event Key has a measurement of 20 cores. An EventRecord would
+ *         be created with a cores value of -10 and another EventRecord created to apply the
+ *         new value of 20 cores.
+ * Conflicting event with different product tags.
+ *  - Amendments are created based on measurement coverage for each included tag.
+ *  - e.g. An incoming event has a measurement of 6 cores for tags T1 and T2. An existing
+ *         EventRecord, matching the incoming EventKey, has a measurement of 6 cores for
+ *         tag T1. In this case, since the existing event already has a cores measurement
+ *         for T1, a DEDUCTION event (cores: -6) will be created for T1's cores value, and
+ *         the incoming Event will be persisted as is. This ensures that both T1 and T2's
+ *         cores values will remain at 6.
+ * </pre>
+ */
 @Component
 @Slf4j
 public class PaygEventResolutionStrategy implements EventResolutionStrategy {

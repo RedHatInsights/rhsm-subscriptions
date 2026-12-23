@@ -73,8 +73,8 @@ public class UsageEventProducer {
           "Sending UsageEvent for org_id={}, eventRecordId={}",
           usageEvent.getOrgId(),
           usageEvent.getEventRecordId());
-      kafkaRetryTemplate.execute(
-          ctx -> usageEventKafkaTemplate.send(usageTopic, usageEvent.getOrgId(), usageEvent));
+      kafkaRetryTemplate.execute(ctx ->
+          usageEventKafkaTemplate.send(usageTopic, usageEvent.getOrgId(), usageEvent).join());
       sent++;
     }
 
