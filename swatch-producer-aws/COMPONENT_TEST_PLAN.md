@@ -281,3 +281,25 @@ Contracts `awsUsageContext` lookup failures and remittance error classification.
 - **Expected Result**:
   - Remittance status is `FAILED` with `marketplace_rate_limit`
   - AWS Marketplace was called
+
+## Non-AWS aggregate skip and recovery
+
+Aggregates for other billing providers (e.g. Azure) must be skipped without calling AWS Marketplace, and the pipeline must keep processing subsequent AWS aggregates. Covered by component tests in `SimpleAwsComponentTest`.
+
+**producer-aws-non-aws-skip-TC001 - Non-AWS aggregate skipped and processing continues**
+
+- **Description**: Verify that an Azure billable-usage aggregate is skipped without sending usage to AWS Marketplace and that a following valid AWS aggregate is still processed.
+- **Setup**:
+  - WireMock returns a valid `awsUsageContext`
+  - Kafka topics for billable-usage hourly aggregate and status are available
+- **Action**:
+  - Produce an Azure billable-usage aggregate to Kafka
+  - Produce a valid AWS billable-usage aggregate to Kafka
+- **Verification**:
+  - Verify no `BatchMeterUsage` call was sent after the Azure aggregate
+  - Wait for `SUCCEEDED` on `billable-usage.status` for the AWS aggregate
+  - Inspect captured `BatchMeterUsage` requests in Wiremock
+- **Expected Result**:
+  - No AWS usage is sent for the Azure aggregate
+  - Remittance status is `SUCCEEDED` for the AWS aggregate
+  - Exactly one `BatchMeterUsage` request was sent, for the AWS aggregate

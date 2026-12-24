@@ -81,6 +81,43 @@ public class SimpleAwsComponentTest extends BaseAwsComponentTest {
   }
 
   /**
+   * Verify a non-AWS (Azure) aggregate is skipped without calling AWS Marketplace and that
+   * processing continues for a subsequent valid AWS aggregate.
+   */
+  @TestPlanName("producer-aws-non-aws-skip-TC001")
+  @Test
+  public void testNonAwsAggregateSkippedAndProcessingContinues() {
+    String metricId = Product.ROSA.getFirstMetric().getId();
+
+    wiremock.setupAwsUsageContext(
+        awsAccountId, awsSellerAccountId, rhSubscriptionId, customerId, productCode);
+
+    BillableUsageAggregate azureAggregate =
+        createUsageAggregate(
+            Product.ROSA.getName(),
+            "azure-billing-account",
+            metricId,
+            TOTAL_VALUE,
+            orgId,
+            null,
+            "azure");
+    kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, azureAggregate);
+
+    wiremock.verifyNoAwsUsage();
+
+    BillableUsageAggregate aggregateData =
+        createUsageAggregate(Product.ROSA.getName(), awsAccountId, metricId, TOTAL_VALUE, orgId);
+    kafkaBridge.produceKafkaMessage(BILLABLE_USAGE_HOURLY_AGGREGATE, aggregateData);
+
+    kafkaBridge.waitForKafkaMessage(
+        BILLABLE_USAGE_STATUS,
+        MessageValidators.aggregateMatches(awsAccountId, BillableUsage.Status.SUCCEEDED),
+        1);
+
+    wiremock.verifyBatchMeterUsageCount(1);
+  }
+
+  /**
    * Verify subscription not found scenario results in FAILED status with appropriate error code.
    */
   @Test

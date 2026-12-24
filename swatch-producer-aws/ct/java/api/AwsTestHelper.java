@@ -47,6 +47,18 @@ public final class AwsTestHelper {
       double totalValue,
       String orgId,
       String licenseId) {
+    return createUsageAggregate(
+        productId, billingAccountId, metricId, totalValue, orgId, licenseId, "aws");
+  }
+
+  public static BillableUsageAggregate createUsageAggregate(
+      String productId,
+      String billingAccountId,
+      String metricId,
+      double totalValue,
+      String orgId,
+      String licenseId,
+      String billingProvider) {
     OffsetDateTime snapshotDate =
         OffsetDateTime.now().minusHours(1).withOffsetSameInstant(ZoneOffset.UTC);
 
@@ -63,7 +75,7 @@ public final class AwsTestHelper {
     key.setMetricId(metricId);
     key.setSla("Premium");
     key.setUsage("Production");
-    key.setBillingProvider("aws");
+    key.setBillingProvider(billingProvider);
     key.setBillingAccountId(billingAccountId);
 
     aggregate.setAggregateKey(key);
