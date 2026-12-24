@@ -60,6 +60,25 @@ Usage records always use `CustomerAWSAccountId` from `AwsUsageContext.customerAw
   - `CustomerIdentifier` is absent from the usage record
   - `ProductCode` is still sent on the request
 
+## Usage quantity on BatchMeterUsage
+
+The `Quantity` submitted to AWS Marketplace must equal the aggregate `totalValue` so the reported billing data is accurate. Covered by component tests in `SimpleAwsComponentTest`.
+
+**producer-aws-usage-quantity-TC001 - BatchMeterUsage Quantity matches aggregate totalValue**
+
+- **Description**: Verify that the `Quantity` on the `BatchMeterUsage` usage record equals the aggregate `totalValue` for a successfully processed AWS billable-usage aggregate.
+- **Setup**:
+  - WireMock returns a valid `awsUsageContext`
+  - Kafka topics for billable-usage hourly aggregate and status are available
+- **Action**:
+  - Produce a valid AWS billable-usage aggregate with a known `totalValue` to Kafka
+- **Verification**:
+  - Wait for `SUCCEEDED` on `billable-usage.status`
+  - Inspect captured `BatchMeterUsage` request in Wiremock
+- **Expected Result**:
+  - Remittance status is `SUCCEEDED`
+  - `UsageRecords[0].Quantity` equals the aggregate `totalValue`
+
 ## LicenseArn on BatchMeterUsage
 
 **producer-aws-license-TC001 - Omit LicenseArn when feature flag is off**
