@@ -193,8 +193,7 @@ public class AwsWiremockService extends WiremockService {
   public void verifyBatchMeterUsageQuantity(double expectedQuantity) {
     UsageRecord usageRecord = findLatestBatchMeterUsageUsageRecord();
     assertNotNull(usageRecord.quantity(), "quantity is missing in BatchMeterUsage UsageRecord");
-    assertEquals(
-        expectedQuantity, usageRecord.quantity().doubleValue(), "quantity mismatch");
+    assertEquals(expectedQuantity, usageRecord.quantity().doubleValue(), "quantity mismatch");
   }
 
   public void verifyBatchMeterUsageLicenseArn(String expectedLicenseArn) {
