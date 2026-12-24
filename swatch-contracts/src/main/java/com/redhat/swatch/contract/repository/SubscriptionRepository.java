@@ -62,6 +62,19 @@ public class SubscriptionRepository
     return find(SubscriptionEntity.class, SubscriptionEntity.buildSearchSpecification(criteria));
   }
 
+  /**
+   * Like findByCriteria, but returns every segment active in the window so the capacity report can
+   * resolve the effective segment per snapshot day. Segment-varying eligibility (metric, category,
+   * SLA, usage, billing account) is deliberately excluded: it is applied per selected segment
+   * instead (SegmentEligibility), so a renewal failing it cannot fall back to the original
+   * segment's obsolete capacity. Includes unlimited subscriptions.
+   */
+  public List<SubscriptionEntity> findSegmentsByCriteria(DbReportCriteria criteria) {
+    return find(
+        SubscriptionEntity.class,
+        SubscriptionEntity.buildSegmentSearchSpecification(withoutSegmentVaryingFilters(criteria)));
+  }
+
   public List<SubscriptionEntity> findByCriteria(DbReportCriteria criteria, Sort sort) {
     return find(
         SubscriptionEntity.class, SubscriptionEntity.buildSearchSpecification(criteria), sort);
@@ -94,6 +107,18 @@ public class SubscriptionRepository
     var searchCriteria = SubscriptionEntity.buildSearchSpecification(criteriaWithoutMetrics);
     searchCriteria = searchCriteria.and(SubscriptionEntity.hasUnlimitedUsage());
     return find(SubscriptionEntity.class, searchCriteria);
+  }
+
+  /** Drops the eligibility filters that can vary between segments of the same subscription. */
+  private static DbReportCriteria withoutSegmentVaryingFilters(DbReportCriteria criteria) {
+    return criteria.toBuilder()
+        .metricId(null)
+        .hypervisorReportCategory(null)
+        .serviceLevel(null)
+        .usage(null)
+        .billingProvider(null)
+        .billingAccountId(null)
+        .build();
   }
 
   public List<BillingAccountInfoDTO> findBillingAccountInfo(

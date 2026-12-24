@@ -120,6 +120,11 @@ public class SubscriptionEntity extends ModificationTrackedEntity {
     subscriptionMeasurements.put(new SubscriptionMeasurementKey(metricId, measurementType), value);
   }
 
+  /** Returns true when the segment's offering grants unlimited usage. */
+  public boolean isUnlimited() {
+    return offering != null && offering.isHasUnlimitedUsage();
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -413,7 +418,13 @@ public class SubscriptionEntity extends ModificationTrackedEntity {
     };
   }
 
-  private static Specification<SubscriptionEntity> byMostRecentSubscription() {
+  /**
+   * Deduplicates to the most recent subscription segment that is active within the report window.
+   * Renewals can add newer segments while an older segment still covers earlier report windows. The
+   * globally newest segment must not discard the segment that covers the window.
+   */
+  private static Specification<SubscriptionEntity> byMostRecentSubscription(
+      OffsetDateTime reportStart, OffsetDateTime reportEnd) {
     return (root, query, builder) -> {
       var subquery = query.subquery(OffsetDateTime.class);
       var subRoot = subquery.from(SubscriptionEntity.class);
@@ -426,20 +437,34 @@ public class SubscriptionEntity extends ModificationTrackedEntity {
                       subRoot.get(SubscriptionEntity_.subscriptionNumber),
                       root.get(SubscriptionEntity_.subscriptionNumber)),
                   builder.equal(
-                      subRoot.get(SubscriptionEntity_.orgId),
-                      root.get(SubscriptionEntity_.orgId))));
+                      subRoot.get(SubscriptionEntity_.orgId), root.get(SubscriptionEntity_.orgId)),
+                  predicateForSubscriptionIsActiveBetween(
+                      subRoot, builder, reportStart, reportEnd)));
 
       return builder.equal(root.get(SubscriptionEntity_.startDate), subquery);
     };
   }
 
+  /**
+   * Returns, per subscription number, only the most recent segment active in the window;
+   * window-wide consumers (SKU capacity table, usage context) would double-count multiple segments.
+   */
   public static Specification<SubscriptionEntity> buildSearchSpecification(
+      DbReportCriteria dbReportCriteria) {
+    return buildSegmentSearchSpecification(dbReportCriteria)
+        .and(
+            byMostRecentSubscription(
+                dbReportCriteria.getBeginning(), dbReportCriteria.getEnding()));
+  }
+
+  /**
+   * Returns every segment active in the window, for consumers that resolve the effective segment
+   * per day (capacity report); deduplicating would lose days covered only by an older segment.
+   */
+  public static Specification<SubscriptionEntity> buildSegmentSearchSpecification(
       DbReportCriteria dbReportCriteria) {
     Specification<SubscriptionEntity> searchCriteria =
         subscriptionIsActiveBetween(dbReportCriteria.getBeginning(), dbReportCriteria.getEnding());
-    // subscriptions may have multiple active subscriptions at once,
-    // so we need to extract only the most recent one
-    searchCriteria = searchCriteria.and(byMostRecentSubscription());
     if (Objects.nonNull(dbReportCriteria.getOrgId())) {
       searchCriteria = searchCriteria.and(orgIdEquals(dbReportCriteria.getOrgId()));
     }
