@@ -22,6 +22,7 @@ package api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.redhat.swatch.component.tests.api.WiremockService;
@@ -187,6 +188,12 @@ public class AwsWiremockService extends WiremockService {
         usageRecord.customerAWSAccountId(),
         "customerAWSAccountId mismatch");
     assertFieldAbsent("customerIdentifier", usageRecord.customerIdentifier());
+  }
+
+  public void verifyBatchMeterUsageQuantity(double expectedQuantity) {
+    UsageRecord usageRecord = findLatestBatchMeterUsageUsageRecord();
+    assertNotNull(usageRecord.quantity(), "quantity is missing in BatchMeterUsage UsageRecord");
+    assertEquals(expectedQuantity, usageRecord.quantity().doubleValue(), "quantity mismatch");
   }
 
   public void verifyBatchMeterUsageLicenseArn(String expectedLicenseArn) {
