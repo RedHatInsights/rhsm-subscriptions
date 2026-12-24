@@ -41,6 +41,7 @@ import com.redhat.swatch.contract.openapi.resource.CapacityApi;
 import com.redhat.swatch.contract.repository.DbReportCriteria;
 import com.redhat.swatch.contract.repository.Granularity;
 import com.redhat.swatch.contract.repository.HypervisorReportCategory;
+import com.redhat.swatch.contract.repository.SegmentEligibility;
 import com.redhat.swatch.contract.repository.SubscriptionEntity;
 import com.redhat.swatch.contract.repository.SubscriptionRepository;
 import com.redhat.swatch.contract.resource.InMemoryPager;
@@ -49,7 +50,6 @@ import com.redhat.swatch.contract.resteasy.Page;
 import com.redhat.swatch.contract.resteasy.PageLinkCreator;
 import com.redhat.swatch.contract.resteasy.Pageable;
 import com.redhat.swatch.contract.utils.SnapshotTimeAdjuster;
-import io.quarkus.panache.common.Sort;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -63,7 +63,10 @@ import jakarta.ws.rs.core.UriInfo;
 import java.time.OffsetDateTime;
 import java.time.temporal.TemporalAmount;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
@@ -191,12 +194,15 @@ public class CapacityResourceV1 implements CapacityApi {
     return report;
   }
 
+  /**
+   * Returns true when the segment effective on the given date is unlimited and passes the SLA,
+   * usage and billing-account eligibility. The end date is inclusive, mirroring the
+   * subscriptionIsActiveBetween query predicate.
+   */
   private boolean hasInfiniteQuantity(
-      OffsetDateTime date, List<SubscriptionEntity> unlimitedSubscriptions) {
-    for (SubscriptionEntity subscription : unlimitedSubscriptions) {
-      var endDate = subscription.getEndDate();
-      if (!subscription.getStartDate().isAfter(date)
-          && (Objects.isNull(endDate) || endDate.isAfter(date))) {
+      OffsetDateTime date, List<SubscriptionEntity> subscriptions, SegmentEligibility eligibility) {
+    for (SubscriptionEntity subscription : mostRecentSegmentsActiveOn(date, subscriptions)) {
+      if (subscription.isUnlimited() && eligibility.matches(subscription)) {
         return true;
       }
     }
@@ -222,29 +228,30 @@ public class CapacityResourceV1 implements CapacityApi {
      * on of personal judgment and it may be appropriate to reverse it at a later date. */
     validateGranularity(product, granularity);
 
+    SnapshotTimeAdjuster timeAdjuster = SnapshotTimeAdjuster.getTimeAdjuster(clock, granularity);
+
+    OffsetDateTime start = timeAdjuster.adjustToPeriodStart(reportBegin);
+    OffsetDateTime end = timeAdjuster.adjustToPeriodEnd(reportEnd);
+    TemporalAmount offset = timeAdjuster.getSnapshotOffset();
+
+    // The query uses the adjusted period bounds: for coarser granularities the first snapshot
+    // starts before reportBegin, and a segment ending between the two would be wrongly excluded.
     var dbReportCriteria =
         DbReportCriteria.builder()
             .orgId(orgId)
             .productTag(product.toString())
             .serviceLevel(sla)
             .usage(usage)
-            .beginning(reportBegin)
-            .ending(reportEnd)
+            .beginning(start)
+            .ending(end)
             .hypervisorReportCategory(hypervisorReportCategory)
             .metricId(metricId == null ? null : metricId.toString())
             .billingAccountId(billingAccountId)
             .resolvedSlaUsageFiltering(featureFlags.isResolvedSlaUsageFilteringEnabled())
             .build();
 
-    var subscriptions = subscriptionRepository.findByCriteria(dbReportCriteria, Sort.empty());
-    List<SubscriptionEntity> unlimitedSubscriptions =
-        subscriptionRepository.findUnlimited(dbReportCriteria);
-
-    SnapshotTimeAdjuster timeAdjuster = SnapshotTimeAdjuster.getTimeAdjuster(clock, granularity);
-
-    OffsetDateTime start = timeAdjuster.adjustToPeriodStart(reportBegin);
-    OffsetDateTime end = timeAdjuster.adjustToPeriodEnd(reportEnd);
-    TemporalAmount offset = timeAdjuster.getSnapshotOffset();
+    var subscriptions = subscriptionRepository.findSegmentsByCriteria(dbReportCriteria);
+    var eligibility = SegmentEligibility.from(dbReportCriteria);
 
     List<CapacitySnapshotByMetricId> result = new ArrayList<>();
     OffsetDateTime next = OffsetDateTime.from(start);
@@ -252,8 +259,12 @@ public class CapacityResourceV1 implements CapacityApi {
     while (next.isBefore(end) || next.isEqual(end)) {
       CapacitySnapshotByMetricId snapshot =
           createCapacitySnapshotWithMetricId(
-              next, subscriptions, metricId, Optional.ofNullable(hypervisorReportCategory));
-      snapshot.setHasInfiniteQuantity(hasInfiniteQuantity(next, unlimitedSubscriptions));
+              next,
+              subscriptions,
+              metricId,
+              Optional.ofNullable(hypervisorReportCategory),
+              eligibility);
+      snapshot.setHasInfiniteQuantity(hasInfiniteQuantity(next, subscriptions, eligibility));
       result.add(snapshot);
       next = timeAdjuster.adjustToPeriodStart(next.plus(offset));
     }
@@ -261,47 +272,76 @@ public class CapacityResourceV1 implements CapacityApi {
     return result;
   }
 
+  /**
+   * Sums the capacity of the segment effective on the given date, applying metric, category and
+   * eligibility checks to the selected segment only, so an ineligible renewal contributes nothing.
+   */
   @SuppressWarnings("java:S3776")
   protected CapacitySnapshotByMetricId createCapacitySnapshotWithMetricId(
       OffsetDateTime date,
       List<SubscriptionEntity> subscriptions,
       MetricId metricId,
-      Optional<HypervisorReportCategory> hypervisorReportCategory) {
+      Optional<HypervisorReportCategory> hypervisorReportCategory,
+      SegmentEligibility eligibility) {
     int value = 0;
     boolean hasData = false;
 
-    for (SubscriptionEntity subscription : subscriptions) {
-      var begin = subscription.getStartDate();
-      var end = subscription.getEndDate();
-      if (!begin.isAfter(date) && (Objects.isNull(end) || !date.isAfter(end))) {
-        hasData = true;
-        for (var entry : subscription.getSubscriptionMeasurements().entrySet()) {
-          var measurementKey = entry.getKey();
-          var measurementValue = entry.getValue();
-          if (metricId.toString().equalsIgnoreCase(measurementKey.getMetricId())) {
-            if (hypervisorReportCategory.isEmpty()) {
-              value += measurementValue.intValue();
-              continue;
-            }
+    for (SubscriptionEntity subscription : mostRecentSegmentsActiveOn(date, subscriptions)) {
+      if (!eligibility.matches(subscription)) {
+        continue;
+      }
+      for (var entry : subscription.getSubscriptionMeasurements().entrySet()) {
+        var measurementKey = entry.getKey();
+        var measurementValue = entry.getValue();
+        if (!metricId.toString().equalsIgnoreCase(measurementKey.getMetricId())) {
+          continue;
+        }
+        if (hypervisorReportCategory.isEmpty()) {
+          value += measurementValue.intValue();
+          hasData = true;
+          continue;
+        }
 
-            var measurementType = measurementKey.getMeasurementType();
-            var isNonHypervisorMeasurement = PHYSICAL.equals(measurementType);
-            var isHypervisorMeasurement = HYPERVISOR.equals(measurementType);
+        var measurementType = measurementKey.getMeasurementType();
+        var isNonHypervisorMeasurement = PHYSICAL.equals(measurementType);
+        var isHypervisorMeasurement = HYPERVISOR.equals(measurementType);
 
-            var category = hypervisorReportCategory.get();
-            var isHypervisorCategory = category.equals(HypervisorReportCategory.HYPERVISOR);
-            var isNonHypervisorCategory = category.equals(HypervisorReportCategory.NON_HYPERVISOR);
+        var category = hypervisorReportCategory.get();
+        var isHypervisorCategory = category.equals(HypervisorReportCategory.HYPERVISOR);
+        var isNonHypervisorCategory = category.equals(HypervisorReportCategory.NON_HYPERVISOR);
 
-            if ((isHypervisorCategory && isHypervisorMeasurement)
-                || (isNonHypervisorCategory && isNonHypervisorMeasurement)) {
-              value += measurementValue.intValue();
-            }
-          }
+        if ((isHypervisorCategory && isHypervisorMeasurement)
+            || (isNonHypervisorCategory && isNonHypervisorMeasurement)) {
+          value += measurementValue.intValue();
+          hasData = true;
         }
       }
     }
 
     return new CapacitySnapshotByMetricId().date(date).value(value).hasData(hasData);
+  }
+
+  /**
+   * Returns, per subscription number, the segment with the latest start date among those active on
+   * the given date; keeping overlapping segments would double-count their measurements.
+   */
+  private static Collection<SubscriptionEntity> mostRecentSegmentsActiveOn(
+      OffsetDateTime date, List<SubscriptionEntity> subscriptions) {
+    Map<String, SubscriptionEntity> mostRecentBySubscriptionNumber = new HashMap<>();
+    for (SubscriptionEntity subscription : subscriptions) {
+      var begin = subscription.getStartDate();
+      var end = subscription.getEndDate();
+      var isActiveOnDate = !begin.isAfter(date) && (Objects.isNull(end) || !date.isAfter(end));
+      if (!isActiveOnDate) {
+        continue;
+      }
+      mostRecentBySubscriptionNumber.merge(
+          subscription.getSubscriptionNumber(),
+          subscription,
+          (current, candidate) ->
+              candidate.getStartDate().isAfter(current.getStartDate()) ? candidate : current);
+    }
+    return mostRecentBySubscriptionNumber.values();
   }
 
   private void validateGranularity(ProductId productId, Granularity granularity) {

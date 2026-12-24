@@ -51,7 +51,6 @@ import com.redhat.swatch.contract.repository.SubscriptionEntity;
 import com.redhat.swatch.contract.repository.SubscriptionMeasurementKey;
 import com.redhat.swatch.contract.repository.SubscriptionRepository;
 import com.redhat.swatch.contract.test.resources.DisableRbacResource;
-import io.quarkus.panache.common.Sort;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -62,6 +61,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -123,19 +123,30 @@ class CapacityResourceV1Test {
     return Map.of(new SubscriptionMeasurementKey(metric.toString(), type), value);
   }
 
+  private static OfferingEntity offeringWithSlaAndUsage(ServiceLevel sla, Usage usage) {
+    return OfferingEntity.builder()
+        .sku("sku-%s-%s".formatted(sla, usage))
+        .serviceLevel(sla)
+        .usage(usage)
+        .build();
+  }
+
+  private static boolean isInfiniteQuantity(CapacitySnapshotByMetricId snapshot) {
+    return Boolean.TRUE.equals(snapshot.getHasInfiniteQuantity());
+  }
+
   private static Map<SubscriptionMeasurementKey, Double> basicMeasurement() {
     return createMeasurement("PHYSICAL", METRIC_ID_CORES, 42.0);
   }
 
   @Test
   void testReportByMetricIdShouldUseQueryBasedOnHeaderAndParameters() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
                 argument.getOrgId().equals("org123")
                     && argument
                         .getHypervisorReportCategory()
-                        .equals(HypervisorReportCategory.NON_HYPERVISOR.toString())),
-            any(Sort.class)))
+                        .equals(HypervisorReportCategory.NON_HYPERVISOR.toString()))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -159,12 +170,357 @@ class CapacityResourceV1Test {
   }
 
   @Test
+  void testReportByMetricIdShouldReportSegmentEffectiveOnEachDay() {
+    // Two segments of the same subscription: the original covers the whole window, the renewal
+    // starts mid-window. Days covered by both must report the renewal only, not the sum.
+    var original = enhancedSubscription(createMeasurement("PHYSICAL", METRIC_ID_CORES, 8.0));
+    var renewal = enhancedSubscription(createMeasurement("PHYSICAL", METRIC_ID_CORES, 12.0));
+    var renewalStart = min.plusDays(2).truncatedTo(ChronoUnit.DAYS);
+    renewal.setStartDate(renewalStart);
+    // Cover every snapshot day of the window, including the last one.
+    original.setEndDate(max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    renewal.setEndDate(max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    when(subscriptionRepository.findSegmentsByCriteria(any(DbReportCriteria.class)))
+        .thenReturn(List.of(original, renewal));
+
+    CapacityReportByMetricId report =
+        given()
+            .queryParams(
+                "granularity", GranularityType.DAILY.toString(),
+                "beginning", min.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "ending", max.withOffsetSameInstant(ZoneOffset.UTC).toString())
+            .header(RH_IDENTITY_HEADER, CUSTOMER_IDENTITY_HEADER)
+            .get(
+                String.format(
+                    "/api/rhsm-subscriptions/v1/capacity/products/%s/%s",
+                    RHEL_FOR_ARM.getValue(), METRIC_ID_CORES.getValue()))
+            .then()
+            .statusCode(200)
+            .extract()
+            .as(CapacityReportByMetricId.class);
+
+    assertEquals(9, report.getData().size());
+    for (CapacitySnapshotByMetricId snapshot : report.getData()) {
+      var expectedCapacity = snapshot.getDate().isBefore(renewalStart) ? 8.0 : 12.0;
+      assertEquals(
+          expectedCapacity,
+          snapshot.getValue().doubleValue(),
+          "Each day should report the capacity of the segment effective on that day");
+      assertTrue(snapshot.getHasData(), "Every day of the window is covered by a segment");
+    }
+  }
+
+  @Test
+  void testReportByMetricIdShouldNotFallBackToOriginalSegmentWhenRenewalLacksMetric() {
+    // A renewal can drop a metric the original segment had (e.g. an original ROSA segment with
+    // Cores and a renewal carrying only a different metric). The effective segment is resolved
+    // per day before the metric filter is applied, so days after the renewal start must not fall
+    // back to the original segment's obsolete capacity.
+    var original = enhancedSubscription(createMeasurement("PHYSICAL", METRIC_ID_CORES, 8.0));
+    original.setSubscriptionNumber("subscription123");
+    var renewal = enhancedSubscription(createMeasurement("PHYSICAL", METRIC_ID_SOCKETS, 4.0));
+    renewal.setSubscriptionNumber("subscription123");
+    var renewalStart = min.plusDays(2).truncatedTo(ChronoUnit.DAYS);
+    renewal.setStartDate(renewalStart);
+    // Cover every snapshot day of the window, including the last one.
+    original.setEndDate(max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    renewal.setEndDate(max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    when(subscriptionRepository.findSegmentsByCriteria(any(DbReportCriteria.class)))
+        .thenReturn(List.of(original, renewal));
+
+    CapacityReportByMetricId report =
+        given()
+            .queryParams(
+                "granularity", GranularityType.DAILY.toString(),
+                "beginning", min.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "ending", max.withOffsetSameInstant(ZoneOffset.UTC).toString())
+            .header(RH_IDENTITY_HEADER, CUSTOMER_IDENTITY_HEADER)
+            .get(
+                String.format(
+                    "/api/rhsm-subscriptions/v1/capacity/products/%s/%s",
+                    RHEL_FOR_ARM.getValue(), METRIC_ID_CORES.getValue()))
+            .then()
+            .statusCode(200)
+            .extract()
+            .as(CapacityReportByMetricId.class);
+
+    assertEquals(9, report.getData().size());
+    for (CapacitySnapshotByMetricId snapshot : report.getData()) {
+      if (snapshot.getDate().isBefore(renewalStart)) {
+        assertEquals(8.0, snapshot.getValue().doubleValue(), "Pre-renewal days keep the capacity");
+        assertTrue(snapshot.getHasData(), "Pre-renewal days report data");
+      } else {
+        assertEquals(
+            0.0,
+            snapshot.getValue().doubleValue(),
+            "Post-renewal days must not fall back to the original segment's capacity");
+        assertFalse(snapshot.getHasData(), "The renewal does not report the requested metric");
+      }
+    }
+  }
+
+  @Test
+  void testReportByMetricIdShouldApplySlaFilterToSegmentEffectiveOnEachDay() {
+    // A renewal can change the SLA the original segment had. The effective segment is resolved
+    // per day before the SLA filter is applied, so days whose effective segment has a different
+    // SLA report no capacity instead of falling back to the original segment's capacity.
+    var original = enhancedSubscription(createMeasurement("PHYSICAL", METRIC_ID_CORES, 8.0));
+    original.setOffering(offeringWithSlaAndUsage(ServiceLevel.STANDARD, Usage.PRODUCTION));
+    var renewal = enhancedSubscription(createMeasurement("PHYSICAL", METRIC_ID_CORES, 12.0));
+    renewal.setOffering(offeringWithSlaAndUsage(ServiceLevel.PREMIUM, Usage.PRODUCTION));
+    var renewalStart = min.plusDays(2).truncatedTo(ChronoUnit.DAYS);
+    renewal.setStartDate(renewalStart);
+    // Cover every snapshot day of the window, including the last one.
+    original.setEndDate(max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    renewal.setEndDate(max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    when(subscriptionRepository.findSegmentsByCriteria(any(DbReportCriteria.class)))
+        .thenReturn(List.of(original, renewal));
+
+    CapacityReportByMetricId report =
+        given()
+            .queryParams(
+                "granularity", GranularityType.DAILY.toString(),
+                "beginning", min.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "ending", max.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "sla", ServiceLevelType.STANDARD.toString())
+            .header(RH_IDENTITY_HEADER, CUSTOMER_IDENTITY_HEADER)
+            .get(
+                String.format(
+                    "/api/rhsm-subscriptions/v1/capacity/products/%s/%s",
+                    RHEL_FOR_ARM.getValue(), METRIC_ID_CORES.getValue()))
+            .then()
+            .statusCode(200)
+            .extract()
+            .as(CapacityReportByMetricId.class);
+
+    assertEquals(9, report.getData().size());
+    for (CapacitySnapshotByMetricId snapshot : report.getData()) {
+      if (snapshot.getDate().isBefore(renewalStart)) {
+        assertEquals(
+            8.0,
+            snapshot.getValue().doubleValue(),
+            "Days covered by the standard-SLA segment keep reporting its capacity");
+        assertTrue(snapshot.getHasData(), "Days covered by the standard-SLA segment report data");
+      } else {
+        assertEquals(
+            0.0,
+            snapshot.getValue().doubleValue(),
+            "Post-renewal days must not fall back to the original segment's capacity");
+        assertFalse(
+            snapshot.getHasData(), "The renewal segment has a different SLA than requested");
+      }
+    }
+  }
+
+  @Test
+  void testReportByMetricIdShouldApplyBillingAccountFilterToSegmentEffectiveOnEachDay() {
+    // A renewal can move the subscription to a different billing account. The effective segment
+    // is resolved per day before the billing-account filter is applied, so days whose effective
+    // segment belongs to another account report no capacity instead of falling back to the
+    // original segment's capacity.
+    var original = enhancedSubscription(createMeasurement("PHYSICAL", METRIC_ID_CORES, 8.0));
+    original.setBillingAccountId("account1");
+    var renewal = enhancedSubscription(createMeasurement("PHYSICAL", METRIC_ID_CORES, 12.0));
+    renewal.setBillingAccountId("account2");
+    var renewalStart = min.plusDays(2).truncatedTo(ChronoUnit.DAYS);
+    renewal.setStartDate(renewalStart);
+    // Cover every snapshot day of the window, including the last one.
+    original.setEndDate(max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    renewal.setEndDate(max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    when(subscriptionRepository.findSegmentsByCriteria(any(DbReportCriteria.class)))
+        .thenReturn(List.of(original, renewal));
+
+    CapacityReportByMetricId report =
+        given()
+            .queryParams(
+                "granularity", GranularityType.DAILY.toString(),
+                "beginning", min.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "ending", max.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "billing_account_id", "account1")
+            .header(RH_IDENTITY_HEADER, CUSTOMER_IDENTITY_HEADER)
+            .get(
+                String.format(
+                    "/api/rhsm-subscriptions/v1/capacity/products/%s/%s",
+                    RHEL_FOR_ARM.getValue(), METRIC_ID_CORES.getValue()))
+            .then()
+            .statusCode(200)
+            .extract()
+            .as(CapacityReportByMetricId.class);
+
+    assertEquals(9, report.getData().size());
+    for (CapacitySnapshotByMetricId snapshot : report.getData()) {
+      if (snapshot.getDate().isBefore(renewalStart)) {
+        assertEquals(
+            8.0,
+            snapshot.getValue().doubleValue(),
+            "Days covered by the first account's segment keep reporting its capacity");
+        assertTrue(
+            snapshot.getHasData(), "Days covered by the first account's segment report data");
+      } else {
+        assertEquals(
+            0.0,
+            snapshot.getValue().doubleValue(),
+            "Post-renewal days must not fall back to the original account's capacity");
+        assertFalse(
+            snapshot.getHasData(), "The renewal segment belongs to another billing account");
+      }
+    }
+  }
+
+  @Test
+  void testReportByMetricIdShouldApplySlaFilterToUnlimitedSegmentEffectiveOnEachDay() {
+    // Same as the SLA test above, for the unlimited branch: a renewal of an unlimited
+    // subscription may change the SLA, and days whose effective segment has a different SLA
+    // must not report unlimited quantity by falling back to the original segment.
+    var begin = min.truncatedTo(ChronoUnit.DAYS).plusDays(1);
+    var original = datedSubscription(begin, max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    original.setOffering(
+        OfferingEntity.builder()
+            .sku("unlimitedStandard")
+            .hasUnlimitedUsage(true)
+            .serviceLevel(ServiceLevel.STANDARD)
+            .usage(Usage.PRODUCTION)
+            .build());
+    var renewalStart = min.plusDays(3).truncatedTo(ChronoUnit.DAYS);
+    var renewal = datedSubscription(renewalStart, max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    renewal.setOffering(
+        OfferingEntity.builder()
+            .sku("unlimitedPremium")
+            .hasUnlimitedUsage(true)
+            .serviceLevel(ServiceLevel.PREMIUM)
+            .usage(Usage.PRODUCTION)
+            .build());
+    when(subscriptionRepository.findSegmentsByCriteria(any(DbReportCriteria.class)))
+        .thenReturn(List.of(original, renewal));
+
+    CapacityReportByMetricId report =
+        given()
+            .queryParams(
+                "granularity", GranularityType.DAILY.toString(),
+                "beginning", min.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "ending", max.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "sla", ServiceLevelType.STANDARD.toString())
+            .header(RH_IDENTITY_HEADER, CUSTOMER_IDENTITY_HEADER)
+            .get(
+                String.format(
+                    "/api/rhsm-subscriptions/v1/capacity/products/%s/%s",
+                    RHEL_FOR_ARM.getValue(), METRIC_ID_CORES.getValue()))
+            .then()
+            .statusCode(200)
+            .extract()
+            .as(CapacityReportByMetricId.class);
+
+    assertEquals(9, report.getData().size());
+    for (CapacitySnapshotByMetricId snapshot : report.getData()) {
+      if (snapshot.getDate().isBefore(begin)) {
+        assertFalse(
+            isInfiniteQuantity(snapshot),
+            "Days before the original segment starts are not unlimited");
+      } else if (snapshot.getDate().isBefore(renewalStart)) {
+        assertTrue(
+            isInfiniteQuantity(snapshot), "Days covered by the standard-SLA segment are unlimited");
+      } else {
+        assertFalse(
+            isInfiniteQuantity(snapshot),
+            "Post-renewal days must not fall back to the original segment's unlimited quantity");
+      }
+    }
+  }
+
+  @Test
+  void testReportByMetricIdShouldNotReportUnlimitedQuantityWhenRenewalIsLimited() {
+    // A renewal can turn an unlimited subscription into a limited one. The effective segment is
+    // resolved per day from every segment, so days after the renewal start must not report
+    // unlimited quantity by falling back to the original unlimited segment.
+    var begin = min.truncatedTo(ChronoUnit.DAYS).plusDays(1);
+    var original = datedSubscription(begin, max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    original.setOffering(
+        OfferingEntity.builder().sku("unlimitedSku").hasUnlimitedUsage(true).build());
+    var renewalStart = min.plusDays(3).truncatedTo(ChronoUnit.DAYS);
+    var renewal = datedSubscription(renewalStart, max.truncatedTo(ChronoUnit.DAYS).plusSeconds(1));
+    renewal.setOffering(
+        OfferingEntity.builder().sku("limitedSku").hasUnlimitedUsage(false).build());
+    renewal.setSubscriptionMeasurements(createMeasurement("PHYSICAL", METRIC_ID_CORES, 12.0));
+    when(subscriptionRepository.findSegmentsByCriteria(any(DbReportCriteria.class)))
+        .thenReturn(List.of(original, renewal));
+
+    CapacityReportByMetricId report =
+        given()
+            .queryParams(
+                "granularity", GranularityType.DAILY.toString(),
+                "beginning", min.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "ending", max.withOffsetSameInstant(ZoneOffset.UTC).toString())
+            .header(RH_IDENTITY_HEADER, CUSTOMER_IDENTITY_HEADER)
+            .get(
+                String.format(
+                    "/api/rhsm-subscriptions/v1/capacity/products/%s/%s",
+                    RHEL_FOR_ARM.getValue(), METRIC_ID_CORES.getValue()))
+            .then()
+            .statusCode(200)
+            .extract()
+            .as(CapacityReportByMetricId.class);
+
+    assertEquals(9, report.getData().size());
+    for (CapacitySnapshotByMetricId snapshot : report.getData()) {
+      if (snapshot.getDate().isBefore(begin)) {
+        assertFalse(
+            isInfiniteQuantity(snapshot),
+            "Days before the original segment starts are not unlimited");
+      } else if (snapshot.getDate().isBefore(renewalStart)) {
+        assertTrue(
+            isInfiniteQuantity(snapshot), "Days covered by the unlimited segment are unlimited");
+      } else {
+        assertFalse(
+            isInfiniteQuantity(snapshot),
+            "Post-renewal days must not fall back to the original segment's unlimited quantity");
+        assertEquals(
+            12.0,
+            snapshot.getValue().doubleValue(),
+            "Post-renewal days report the limited renewal's capacity");
+      }
+    }
+  }
+
+  @Test
+  void testReportByMetricIdShouldIncludeUnlimitedQuantityWhenSegmentEndsOnReportDay() {
+    // Given: An unlimited segment ending exactly at the query date
+    OffsetDateTime queryDate = max.truncatedTo(ChronoUnit.DAYS);
+    var unlimited = datedSubscription(min, queryDate);
+    unlimited.setOffering(
+        OfferingEntity.builder().sku("unlimitedSku").hasUnlimitedUsage(true).build());
+    when(subscriptionRepository.findSegmentsByCriteria(any(DbReportCriteria.class)))
+        .thenReturn(List.of(unlimited));
+
+    // When: Querying capacity at exactly the segment end date
+    CapacityReportByMetricId report =
+        given()
+            .queryParams(
+                "granularity", GranularityType.DAILY.toString(),
+                "beginning", queryDate.toString(),
+                "ending", queryDate.toString())
+            .header(RH_IDENTITY_HEADER, CUSTOMER_IDENTITY_HEADER)
+            .get(
+                String.format(
+                    "/api/rhsm-subscriptions/v1/capacity/products/%s/%s",
+                    RHEL_FOR_ARM.getValue(), METRIC_ID_CORES.getValue()))
+            .then()
+            .statusCode(200)
+            .extract()
+            .as(CapacityReportByMetricId.class);
+
+    // Then: The end boundary is inclusive, mirroring the subscriptionIsActiveBetween query
+    // predicate (endDate >= snapshot date) that selected the segment in the first place.
+    assertTrue(
+        isInfiniteQuantity(report.getData().get(0)),
+        "The segment ending on the report day still reports unlimited quantity");
+  }
+
+  @Test
   void testReportByMetricIdShouldUseSlaQueryParam() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
                 argument.getOrgId().equals("org123")
-                    && argument.getServiceLevel().equals(ServiceLevelType.PREMIUM.toString())),
-            any(Sort.class)))
+                    && argument.getServiceLevel().equals(ServiceLevelType.PREMIUM.toString()))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -189,11 +545,10 @@ class CapacityResourceV1Test {
 
   @Test
   void testReportByMetricIdShouldUseUsageQueryParam() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
                 argument.getOrgId().equals("org123")
-                    && argument.getUsage().equals(Usage.PRODUCTION.getValue())),
-            any(Sort.class)))
+                    && argument.getUsage().equals(Usage.PRODUCTION.getValue()))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -220,8 +575,12 @@ class CapacityResourceV1Test {
   @ValueSource(booleans = {true, false})
   void testReportByMetricIdShouldHonorSlaUsageFilteringFlag(boolean enabled) {
     when(featureFlags.isResolvedSlaUsageFilteringEnabled()).thenReturn(enabled);
-    when(subscriptionRepository.findByCriteria(any(DbReportCriteria.class), any(Sort.class)))
-        .thenReturn(List.of(basicSubscription()));
+    var subscription = basicSubscription();
+    // SLA/usage eligibility is applied in memory to the segments the query returns, so the
+    // fixture must carry an offering matching the requested SLA and usage.
+    subscription.setOffering(offeringWithSlaAndUsage(ServiceLevel.PREMIUM, Usage.PRODUCTION));
+    when(subscriptionRepository.findSegmentsByCriteria(any(DbReportCriteria.class)))
+        .thenReturn(List.of(subscription));
 
     CapacityReportByMetricId report =
         given()
@@ -246,21 +605,19 @@ class CapacityResourceV1Test {
     assertTrue(report.getData().getFirst().getHasData());
 
     var criteria = ArgumentCaptor.forClass(DbReportCriteria.class);
-    verify(subscriptionRepository).findByCriteria(criteria.capture(), any(Sort.class));
+    verify(subscriptionRepository).findSegmentsByCriteria(criteria.capture());
     var reportCriteria = criteria.getValue();
     assertEquals(enabled, reportCriteria.isResolvedSlaUsageFiltering());
     assertEquals(ServiceLevel.PREMIUM, reportCriteria.getServiceLevel());
     assertEquals(Usage.PRODUCTION, reportCriteria.getUsage());
-    verify(subscriptionRepository).findUnlimited(reportCriteria);
   }
 
   @Test
   void testReportByMetricIdShouldUseBillingAccountQueryParam() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
                 argument.getOrgId().equals("org123")
-                    && argument.getBillingAccountId().equals("account123456")),
-            any(Sort.class)))
+                    && argument.getBillingAccountId().equals("account123456"))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -285,10 +642,9 @@ class CapacityResourceV1Test {
 
   @Test
   void testReportByMetricIdShouldTreatEmptySlaAsNull() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
-                argument.getOrgId().equals("org123") && isNull(argument.getServiceLevel())),
-            any(Sort.class)))
+                argument.getOrgId().equals("org123") && isNull(argument.getServiceLevel()))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -313,10 +669,9 @@ class CapacityResourceV1Test {
 
   @Test
   void testReportByMetricIdShouldTreatEmptyUsageAsNull() {
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(
-                argument -> argument.getOrgId().equals("org123") && isNull(argument.getUsage())),
-            any(Sort.class)))
+                argument -> argument.getOrgId().equals("org123") && isNull(argument.getUsage()))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -353,10 +708,12 @@ class CapacityResourceV1Test {
     var cores1 = createMeasurement("PHYSICAL", METRIC_ID_CORES, 8.0);
     var cores2 = createMeasurement("PHYSICAL", METRIC_ID_CORES, 22.0);
 
+    var subscriptionNumbers = new AtomicInteger();
     var subs =
         Stream.of(sock1, sock2, cores1, cores2, hypSock1, hypSock2, hypCore1, hypCore2)
             .map(m ->
                 SubscriptionEntity.builder()
+                    .subscriptionNumber("subscription" + subscriptionNumbers.incrementAndGet())
                     .startDate(min.truncatedTo(ChronoUnit.DAYS).minusSeconds(1))
                     .endDate(max.truncatedTo(ChronoUnit.DAYS).minusSeconds(1))
                     .orgId("org123")
@@ -364,8 +721,8 @@ class CapacityResourceV1Test {
                     .build())
             .toList();
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(subs);
 
     CapacityReportByMetricId report =
@@ -395,10 +752,12 @@ class CapacityResourceV1Test {
     var sock = createMeasurement("PHYSICAL", METRIC_ID_SOCKETS, 2.0);
     var cores = createMeasurement("PHYSICAL", METRIC_ID_CORES, 8.0);
 
+    var subscriptionNumbers = new AtomicInteger();
     var subs =
         Stream.of(hypSock, hypCore, sock, cores)
             .map(m ->
                 SubscriptionEntity.builder()
+                    .subscriptionNumber("subscription" + subscriptionNumbers.incrementAndGet())
                     .startDate(min.truncatedTo(ChronoUnit.DAYS).minusSeconds(1))
                     .endDate(max.truncatedTo(ChronoUnit.DAYS).minusSeconds(1))
                     .orgId("owner123456")
@@ -406,8 +765,8 @@ class CapacityResourceV1Test {
                     .build())
             .toList();
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(subs);
 
     CapacityReportByMetricId report =
@@ -441,8 +800,8 @@ class CapacityResourceV1Test {
 
     List.of(sock, cores, hypCore, hypSock).forEach(newMeasurements::putAll);
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(enhancedSubscription(newMeasurements)));
 
     CapacityReportByMetricId report =
@@ -477,8 +836,8 @@ class CapacityResourceV1Test {
 
     List.of(sock, cores, hypCore, hypSock).forEach(newMeasurements::putAll);
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(enhancedSubscription(newMeasurements)));
 
     CapacityReportByMetricId report =
@@ -513,8 +872,8 @@ class CapacityResourceV1Test {
 
     List.of(sock, cores, hypCore, hypSock).forEach(newMeasurements::putAll);
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(enhancedSubscription(newMeasurements)));
 
     CapacityReportByMetricId report =
@@ -548,8 +907,8 @@ class CapacityResourceV1Test {
 
     List.of(sock, cores, hypCore, hypSock).forEach(newMeasurements::putAll);
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(enhancedSubscription(newMeasurements)));
 
     CapacityReportByMetricId report =
@@ -584,8 +943,8 @@ class CapacityResourceV1Test {
 
     List.of(sock, cores, hypCore, hypSock).forEach(newMeasurements::putAll);
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(enhancedSubscription(newMeasurements)));
 
     CapacityReportByMetricId report =
@@ -630,8 +989,8 @@ class CapacityResourceV1Test {
 
   @Test
   void testReportByMetricIdShouldRespectOffsetAndLimit() {
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(basicSubscription()));
 
     CapacityReportByMetricId report =
@@ -675,14 +1034,56 @@ class CapacityResourceV1Test {
   }
 
   @Test
+  void testReportByMetricIdShouldQuerySegmentsWithAdjustedPeriodBounds() {
+    // Weekly granularity aligns the first snapshot to the start of the week, before the raw
+    // beginning, so the query must use the adjusted period bounds: a segment that ends between
+    // the period start and the beginning still covers the first snapshot day.
+    var begin = min.plusDays(3);
+    var ending = begin.plusWeeks(2);
+    var segment = datedSubscription(min.minusDays(14), begin.minusSeconds(1));
+    segment.setSubscriptionMeasurements(createMeasurement("PHYSICAL", METRIC_ID_CORES, 42.0));
+    // Only a query whose window starts before the raw beginning (the adjusted period start)
+    // returns the segment. A raw-bounds query leaves it out and the first snapshot is empty.
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(criteria -> criteria.getBeginning().isBefore(begin))))
+        .thenReturn(List.of(segment));
+
+    CapacityReportByMetricId report =
+        given()
+            .queryParams(
+                "granularity", GranularityType.WEEKLY.toString(),
+                "beginning", begin.withOffsetSameInstant(ZoneOffset.UTC).toString(),
+                "ending", ending.withOffsetSameInstant(ZoneOffset.UTC).toString())
+            .header(RH_IDENTITY_HEADER, CUSTOMER_IDENTITY_HEADER)
+            .get(
+                String.format(
+                    "/api/rhsm-subscriptions/v1/capacity/products/%s/%s",
+                    RHEL_FOR_ARM.getValue(), METRIC_ID_CORES.getValue()))
+            .then()
+            .statusCode(200)
+            .extract()
+            .as(CapacityReportByMetricId.class);
+
+    assertFalse(report.getData().isEmpty(), "Weekly report should return snapshots");
+    assertEquals(
+        42.0,
+        report.getData().getFirst().getValue().doubleValue(),
+        "The first snapshot (at the adjusted period start) must see the segment that ends before"
+            + " the raw beginning");
+    assertTrue(
+        report.getData().getFirst().getHasData(),
+        "The first snapshot must report capacity for the covering segment");
+  }
+
+  @Test
   void testReportByMetricIdGetCapacitiesWeekly() {
     OffsetDateTime begin = OffsetDateTime.parse("2020-12-03T10:15:30+00:00");
     OffsetDateTime end = OffsetDateTime.parse("2020-12-17T10:15:30+00:00");
     var s = datedSubscription(begin, end);
     s.setSubscriptionMeasurements(basicMeasurement());
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(s));
 
     ExtractableResponse actual =
@@ -727,16 +1128,11 @@ class CapacityResourceV1Test {
         OfferingEntity.builder().sku("limitedsku").hasUnlimitedUsage(false).build();
     limited.setOffering(limitedOffering);
 
-    when(subscriptionRepository.findByCriteria(
+    when(subscriptionRepository.findSegmentsByCriteria(
             argThat(argument ->
                 argument.getOrgId().equals("org123")
-                    && argument.getMetricId().equals(METRIC_ID_CORES.toString())),
-            any(Sort.class)))
-        .thenReturn(List.of(limited));
-
-    when(subscriptionRepository.findUnlimited(
-            argThat(argument -> argument.getOrgId().equals("org123"))))
-        .thenReturn(List.of(unlimited));
+                    && argument.getMetricId().equals(METRIC_ID_CORES.toString()))))
+        .thenReturn(List.of(limited, unlimited));
 
     CapacityReportByMetricId report =
         given()
@@ -811,8 +1207,8 @@ class CapacityResourceV1Test {
     var subscription = datedSubscription(queryDate, max);
     subscription.setSubscriptionMeasurements(basicMeasurement());
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(subscription));
 
     // When: Querying capacity at exactly the subscription start time
@@ -844,8 +1240,8 @@ class CapacityResourceV1Test {
     var subscription = datedSubscription(min, queryDate);
     subscription.setSubscriptionMeasurements(basicMeasurement());
 
-    when(subscriptionRepository.findByCriteria(
-            argThat(argument -> argument.getOrgId().equals("org123")), any(Sort.class)))
+    when(subscriptionRepository.findSegmentsByCriteria(
+            argThat(argument -> argument.getOrgId().equals("org123"))))
         .thenReturn(List.of(subscription));
 
     // When: Querying capacity at exactly the subscription end time
