@@ -101,7 +101,9 @@ class HbiEventOutboxServiceTest {
   public static class DisableHbiInputProfile implements QuarkusTestProfile {
     @Override
     public Map<String, String> getConfigOverrides() {
-      return Map.of("mp.messaging.incoming.hbi-events-in.enabled", "false");
+      return Map.of(
+          "mp.messaging.incoming.hbi-events-in.enabled", "false",
+          "mp.messaging.incoming.hbi-events-org-id-in.enabled", "false");
     }
   }
 

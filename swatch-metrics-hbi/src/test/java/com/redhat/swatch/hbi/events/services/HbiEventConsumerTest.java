@@ -20,7 +20,7 @@
  */
 package com.redhat.swatch.hbi.events.services;
 
-import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_IN;
+import static com.redhat.swatch.hbi.events.configuration.Channels.HBI_HOST_EVENTS_ORG_ID_IN;
 import static com.redhat.swatch.hbi.events.services.HbiEventConsumer.COUNTER_EVENTS_METRIC;
 import static com.redhat.swatch.hbi.events.services.HbiEventConsumer.TIMED_EVENTS_METRIC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -96,7 +96,7 @@ class HbiEventConsumerTest {
   @Transactional
   void setup() {
     when(unleash.isEnabled(FeatureFlags.EMIT_EVENTS)).thenReturn(true);
-    hbiEventsIn = connector.source(HBI_HOST_EVENTS_IN);
+    hbiEventsIn = connector.source(HBI_HOST_EVENTS_ORG_ID_IN);
     repo.deleteAll();
     outboxRepository.deleteAll();
     meterRegistry.clear();
