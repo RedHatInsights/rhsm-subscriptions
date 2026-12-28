@@ -41,6 +41,7 @@ spec:
     ## Full rbac deployment is required for Kessel tests.
     ## Workaround to reduce the footprint of the ephemeral environment for host-inventory. To be fixed in SWATCH-5159.
     ## Workaround to not deploy swatch-tally-ct-hbi in an ephemeral environment. To be fixed in SWATCH-5160.
+    ## Workaround to use the commit 4fdc712: https://github.com/project-kessel/rbac-config/pull/855 to fix the rbac consumer. To be deleted when app-interface is updated with this pin.
     - name: EXTRA_DEPLOY_ARGS
       value: >-
         rbac
@@ -66,6 +67,8 @@ spec:
         -p host-inventory/REPLICAS_HOST_APP_DATA=0
         --set-image-tag quay.io/redhat-services-prod/hcc-accessmanagement-tenant/insights-rbac=latest
         --set-image-tag quay.io/redhat-services-prod/project-kessel-tenant/kessel-kafka-connect=latest
+        --set-template-ref model-access-permissions-yml-stage=4fdc71228f758b35d54c29060c668d748f734408
+        --set-template-ref rbac-config-yml-stage=4fdc71228f758b35d54c29060c668d748f734408
     - name: DEPLOY_OPTIONAL_DEPS_METHOD
       value: "hybrid"
     - name: DEPLOY_FRONTENDS
