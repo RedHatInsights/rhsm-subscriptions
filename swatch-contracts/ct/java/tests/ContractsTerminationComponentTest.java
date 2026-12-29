@@ -107,9 +107,6 @@ public class ContractsTerminationComponentTest extends BaseContractComponentTest
     service.syncOffering(contract.getOffering().getSku());
     whenUpdateContractViaMessageBroker(contract);
 
-    // Wait for the contract to be processed
-    AwaitilityUtils.until(() -> service.getContracts(contract).size(), size -> size == 1);
-
     // Then: The contract should be created with the end date from the message
     var actual = thenContractIsCreatedViaMessageBroker(contract);
     assertNotNull(actual.getEndDate(), "End date should not be null");
@@ -240,7 +237,7 @@ public class ContractsTerminationComponentTest extends BaseContractComponentTest
     kafkaBridge.asOfPartnerGateway().send(contract);
 
     // Wait for the contract to be processed
-    AwaitilityUtils.until(() -> service.getContracts(contract).size(), size -> size == 1);
+    thenContractIsCreated(contract);
     return contract;
   }
 
@@ -260,9 +257,8 @@ public class ContractsTerminationComponentTest extends BaseContractComponentTest
       thenContractIsUpdatedWithMessageViaMessageBroker(
           Contract initialContract, String expectedMessage) {
     service.logs().assertContains(expectedMessage);
-    var contracts = service.getContracts(initialContract);
-    assertEquals(1, contracts.size());
-    return contracts.getFirst();
+    thenContractIsCreated(initialContract);
+    return service.getContracts(initialContract).getFirst();
   }
 
   private void thenSubscriptionIsUpdatedWithNextEventData(

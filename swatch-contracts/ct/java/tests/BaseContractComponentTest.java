@@ -68,9 +68,6 @@ public class BaseContractComponentTest {
   static final MetricId CORES = MetricIdUtils.getCores();
   static final MetricId SOCKETS = MetricIdUtils.getSockets();
   static final MetricId INSTANCE_HOURS = MetricIdUtils.getInstanceHours();
-  static final String SUCCESS_MESSAGE = "SUCCESS";
-  static final String EXISTING_CONTRACTS_SYNCED_MESSAGE =
-      "Existing contracts and subscriptions updated";
 
   @KafkaBridge static ContractsKafkaBridgeService kafkaBridge = new ContractsKafkaBridgeService();
 
@@ -128,8 +125,10 @@ public class BaseContractComponentTest {
   void givenContractIsCreated(Contract contract) {
     givenOfferingIsSynced(contract.getOffering());
     wiremock.forPartnerAPI().stubPartnerSubscriptions(forContract(contract));
-    Response create = service.createContract(contract);
-    assertEquals(HttpStatus.SC_OK, create.statusCode(), "Creating contract should succeed");
+    wiremock.forSearchApi().stubGetSubscriptionBySubscriptionNumber(contract);
+    kafkaBridge.asOfPartnerGateway().send(contract);
+
+    thenContractIsCreated(contract);
   }
 
   protected void givenOfferingIsSynced(Offering offering) {
@@ -266,14 +265,6 @@ public class BaseContractComponentTest {
     return response;
   }
 
-  protected void whenContractIsCreatedViaApi(Contract contract) {
-    Response response = service.createContract(contract);
-    assertEquals(HttpStatus.SC_OK, response.statusCode());
-    var contractResponse =
-        response.then().extract().as(com.redhat.swatch.contract.test.model.ContractResponse.class);
-    assertEquals(SUCCESS_MESSAGE, contractResponse.getStatus().getStatus());
-  }
-
   protected void whenSubscriptionSyncRunsForOrg() {
     kafkaBridge.produceKafkaMessage(
         SUBSCRIPTION_SYNC_TASK, new EnabledOrgsResponse().withOrgId(orgId));
@@ -282,6 +273,21 @@ public class BaseContractComponentTest {
   protected void thenContractShouldNotExist(String orgId) {
     var contracts = service.getContractsByOrgId(orgId);
     assertEquals(0, contracts.size(), "Contract should no longer be retrievable");
+  }
+
+  protected void thenContractIsCreated(Contract expected) {
+    AwaitilityUtils.untilAsserted(() -> {
+      var contract =
+          service.getContractsByOrgId(expected.getOrgId()).stream()
+              .filter(
+                  actual -> expected.getSubscriptionNumber().equals(actual.getSubscriptionNumber()))
+              .findFirst()
+              .orElse(null);
+      assertNotNull(
+          contract,
+          "Missing contract for org %s and subscription %s"
+              .formatted(expected.getOrgId(), expected.getSubscriptionNumber()));
+    });
   }
 
   protected int thenCapacityIsDecreased(Subscription subscription, int initialCapacity) {

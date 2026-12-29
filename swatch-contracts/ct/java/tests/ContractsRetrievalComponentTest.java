@@ -40,8 +40,8 @@ public class ContractsRetrievalComponentTest extends BaseContractComponentTest {
   @TestPlanName("contracts-retrieval-TC001")
   @Test
   void shouldGetContractByOrgId() {
-    final String firstOrgId = givenOrgIdWithSuffix("a");
-    final String secondOrgId = givenOrgIdWithSuffix("b");
+    final String firstOrgId = givenOrgId();
+    final String secondOrgId = givenOrgId();
     // Create multiple contracts for the first organization
     givenExistingContractForOrgId(firstOrgId);
     givenExistingContractForOrgId(firstOrgId);

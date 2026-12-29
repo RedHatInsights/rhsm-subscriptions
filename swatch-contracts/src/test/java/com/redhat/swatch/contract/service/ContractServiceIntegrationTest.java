@@ -31,9 +31,6 @@ import com.redhat.swatch.clients.rh.partner.gateway.api.model.PurchaseV1;
 import com.redhat.swatch.clients.rh.partner.gateway.api.model.RhEntitlementV1;
 import com.redhat.swatch.clients.rh.partner.gateway.api.model.SaasContractV1;
 import com.redhat.swatch.contract.model.ContractSourcePartnerEnum;
-import com.redhat.swatch.contract.openapi.model.ContractRequest;
-import com.redhat.swatch.contract.openapi.model.PartnerEntitlementContract;
-import com.redhat.swatch.contract.openapi.model.PartnerEntitlementContractCloudIdentifiers;
 import com.redhat.swatch.contract.repository.ContractRepository;
 import com.redhat.swatch.contract.repository.OfferingEntity;
 import com.redhat.swatch.contract.repository.OfferingRepository;
@@ -89,30 +86,29 @@ class ContractServiceIntegrationTest {
   }
 
   @Test
-  void concurrentCreateContractCallsShouldLeaveSingleContractAndSubscription() throws Exception {
-    var request = givenContractRequest();
+  void concurrentPartnerUpsertsShouldBeSerialized() throws Exception {
+    var entitlement = givenPartnerEntitlement();
 
-    runConcurrent(
-        () -> contractService.createContract(request),
-        () -> contractService.createContract(request));
+    Runnable upsert = () -> upsertPartnerEntitlement(entitlement);
+    runConcurrent(upsert, upsert);
 
     assertEquals(
         1,
         subscriptionRepository.findBySubscriptionNumber(SUBSCRIPTION_NUMBER).size(),
-        "createContract bypasses advisory lock via CDI self-invocation");
+        "Concurrent partner entitlement upserts should use the advisory lock");
     assertEquals(
         1,
         contractRepository.listAll().size(),
-        "Expected a single contract row after concurrent createContract calls");
+        "Expected a single contract row after concurrent upserts");
   }
 
-  private void runConcurrent(Runnable first, Runnable second) throws InterruptedException {
+  private void runConcurrent(Runnable... tasks) throws InterruptedException {
     var startLatch = new CountDownLatch(1);
     var doneLatch = new CountDownLatch(2);
     var failure = new AtomicReference<Throwable>();
 
     try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-      for (Runnable task : List.of(first, second)) {
+      for (Runnable task : tasks) {
         executor.submit(() -> {
           try {
             startLatch.await();
@@ -132,10 +128,7 @@ class ContractServiceIntegrationTest {
 
     if (failure.get() != null) {
       if (isSubscriptionDuplicateKeyRace(failure.get())) {
-        throw new AssertionError(
-            "Concurrent createContract calls raced without advisory lock (subscription_pkey"
-                + " violation)",
-            failure.get());
+        throw new AssertionError("Concurrent upsert raced", failure.get());
       }
       throw new AssertionError("Concurrent contract upsert failed", failure.get());
     }
@@ -151,10 +144,16 @@ class ContractServiceIntegrationTest {
     return false;
   }
 
-  private ContractRequest givenContractRequest() {
-    var contract = new PartnerEntitlementContract();
+  private void upsertPartnerEntitlement(PartnerEntitlementV1 entitlement) {
+    try {
+      contractService.upsertPartnerContracts(entitlement);
+    } catch (Exception e) {
+      throw new IllegalStateException("Concurrent upsert failed", e);
+    }
+  }
+
+  private PartnerEntitlementV1 givenPartnerEntitlement() {
     var entitlement = new PartnerEntitlementV1();
-    var cloudIdentifiers = new PartnerEntitlementContractCloudIdentifiers();
     var partnerIdentity = new PartnerIdentityV1();
     var rhEntitlement = new RhEntitlementV1();
     var purchase = new PurchaseV1();
@@ -169,23 +168,18 @@ class ContractServiceIntegrationTest {
     entitlement.setSourcePartner(ContractSourcePartnerEnum.AWS.getCode());
     rhEntitlement.setSku(SKU);
     purchase.setVendorProductCode("1234567890abcdefghijklmno");
-    cloudIdentifiers.setProductCode("1234567890abcdefghijklmno");
     entitlement.setRhAccountId(ORG_ID);
     rhEntitlement.setSubscriptionNumber(SUBSCRIPTION_NUMBER);
-    contract.setRedHatSubscriptionNumber(SUBSCRIPTION_NUMBER);
 
     var saasContract = new SaasContractV1();
     purchase.setContracts(List.of(saasContract));
     saasContract.setDimensions(List.of(controlPlaneDimension("2"), fourCpuHourDimension("4")));
     saasContract.setStartDate(entitlement.getEntitlementDates().getStartDate());
-    contract.setCloudIdentifiers(cloudIdentifiers);
 
-    ContractRequest contractRequest = new ContractRequest();
-    contractRequest.setPartnerEntitlement(entitlement);
     entitlement.setPartnerIdentities(partnerIdentity);
     entitlement.setPurchase(purchase);
     entitlement.setRhEntitlements(List.of(rhEntitlement));
-    return contractRequest;
+    return entitlement;
   }
 
   private static DimensionV1 controlPlaneDimension(String value) {

@@ -116,14 +116,6 @@ public class ReadOnlyModeComponentTest extends BaseContractComponentTest {
             "Contract should not be created while consumer is paused"));
   }
 
-  private void thenContractIsCreated(Contract contract) {
-    AwaitilityUtils.untilAsserted(() ->
-        assertEquals(
-            1,
-            countMatchingContracts(contract),
-            "Contract should be created while consumer is not paused"));
-  }
-
   private long countMatchingContracts(Contract contract) {
     return service.getContractsByOrgId(orgId).stream()
         .filter(c -> c.getBillingAccountId().equals(contract.getBillingAccountId()))

@@ -63,8 +63,6 @@ import com.redhat.swatch.contract.model.ContractSourcePartnerEnum;
 import com.redhat.swatch.contract.model.MeasurementMetricIdTransformer;
 import com.redhat.swatch.contract.model.PartnerEntitlementsRequest;
 import com.redhat.swatch.contract.openapi.model.Contract;
-import com.redhat.swatch.contract.openapi.model.ContractRequest;
-import com.redhat.swatch.contract.openapi.model.ContractResponse;
 import com.redhat.swatch.contract.openapi.model.Dimension;
 import com.redhat.swatch.contract.openapi.model.PartnerEntitlementContract;
 import com.redhat.swatch.contract.openapi.model.PartnerEntitlementContractCloudIdentifiers;
@@ -148,21 +146,21 @@ class ContractServiceTest extends BaseUnitTest {
   }
 
   @Test
-  void testSaveContracts() {
-    ContractRequest request = givenContractRequest();
+  void testSaveContracts() throws Exception {
+    PartnerEntitlementV1 request = givenPartnerEntitlement();
     String licenseId = "arn:aws:license-manager:us-east-1:000000000000:license:test";
-    request.getPartnerEntitlement().getPartnerIdentities().setLicenseArn(licenseId);
-    Contract response = contractService.createContract(request).getContract();
+    request.getPartnerIdentities().setLicenseArn(licenseId);
+    var result = contractService.upsertPartnerContracts(request);
 
-    ContractEntity entity = contractRepository.findById(UUID.fromString(response.getUuid()));
-    assertEquals(
-        request.getPartnerEntitlement().getRhEntitlements().get(0).getSku(),
-        entity.getOffering().getSku());
-    assertEquals(response.getUuid(), entity.getUuid().toString());
+    assertNotNull(result.getEntity(), "Contract should be created");
+    UUID contractId = result.getEntity().getUuid();
+    ContractEntity entity = contractRepository.findById(contractId);
+    String expectedSku = request.getRhEntitlements().get(0).getSku();
+    assertEquals(expectedSku, entity.getOffering().getSku());
+    assertEquals(result.getEntity().getUuid(), entity.getUuid());
     SubscriptionEntity subscription = subscriptionService.findByContract(entity).getFirst();
-    assertEquals(
-        request.getPartnerEntitlement().getPurchase().getVendorProductCode(),
-        subscription.getVendorProductCode());
+    String expectedProductCode = request.getPurchase().getVendorProductCode();
+    assertEquals(expectedProductCode, subscription.getVendorProductCode());
     assertEquals(licenseId, subscription.getLicenseId());
     verify(subscriptionService).save(any(SubscriptionEntity.class));
     verify(measurementMetricIdTransformer).mapContractMetricsToSubscriptionMeasurements(any());
@@ -180,10 +178,10 @@ class ContractServiceTest extends BaseUnitTest {
   @Test
   void testGetContractsReturnsMixedLicenseIds() {
     String licenseId = "arn:aws:license-manager:us-east-1:000000000000:license:swatch-test-license";
-    var withLicenseRequest = givenContractRequest("with-license-sub");
-    withLicenseRequest.getPartnerEntitlement().getPartnerIdentities().setLicenseArn(licenseId);
+    var withLicenseRequest = givenPartnerEntitlement("with-license-sub");
+    withLicenseRequest.getPartnerIdentities().setLicenseArn(licenseId);
     givenExistingContract(withLicenseRequest);
-    givenExistingContract(givenContractRequest("without-license-sub"));
+    givenExistingContract(givenPartnerEntitlement("without-license-sub"));
 
     List<Contract> contracts =
         contractService.getContracts(ORG_ID, PRODUCT_TAG, null, null, null, null);
@@ -320,8 +318,8 @@ class ContractServiceTest extends BaseUnitTest {
 
   @Test
   void createPartnerContractUpdateContract() {
-    ContractEntity existingContract =
-        givenExistingContract(givenContractRequest(PARTNER_API_AWS_SUBSCRIPTION_NUMBER));
+    var entitlement = givenPartnerEntitlement(PARTNER_API_AWS_SUBSCRIPTION_NUMBER);
+    ContractEntity existingContract = givenExistingContract(entitlement);
     givenExistingSubscriptionWithBillingProviderId("1234:agb1:1fa");
     UUID deletedContractUuid = existingContract.getUuid();
     assertTrue(
@@ -988,23 +986,29 @@ class ContractServiceTest extends BaseUnitTest {
 
   private ContractEntity givenExistingContractWithSameStartDateThanInPartnerGateway() {
     return givenExistingContract(
-        givenContractRequestWithDates(
+        givenPartnerEntitlementWithDates(
             WireMockResource.DEFAULT_START_DATE,
             WireMockResource.DEFAULT_END_DATE,
             PARTNER_API_AWS_SUBSCRIPTION_NUMBER));
   }
 
   private ContractEntity givenExistingContract() {
-    return givenExistingContract(givenContractRequest());
+    return givenExistingContract(givenPartnerEntitlement());
   }
 
-  private ContractEntity givenExistingContract(ContractRequest request) {
-    ContractResponse created = contractService.createContract(request);
-    var entity = contractRepository.findById(UUID.fromString(created.getContract().getUuid()));
+  private ContractEntity givenExistingContract(PartnerEntitlementV1 request) {
+    ContractEntity created;
+    try {
+      var result = contractService.upsertPartnerContracts(request);
+      assertNotNull(result.getEntity(), "Contract should be created");
+      created = contractRepository.findById(result.getEntity().getUuid());
+    } catch (Exception e) {
+      throw new AssertionError("Unable to create the test contract", e);
+    }
     // reset the invocations of this repository, so it does not mix up with the assertions.
     reset(contractRepository);
     clearInvocations(subscriptionService);
-    return entity;
+    return created;
   }
 
   @Transactional
@@ -1052,24 +1056,18 @@ class ContractServiceTest extends BaseUnitTest {
     return orphan;
   }
 
-  private ContractRequest givenContractRequest() {
-    return givenContractRequest(SUBSCRIPTION_NUMBER);
+  private PartnerEntitlementV1 givenPartnerEntitlement() {
+    return givenPartnerEntitlement(SUBSCRIPTION_NUMBER);
   }
 
-  private ContractRequest givenContractRequest(String subscriptionNumber) {
-    return givenContractRequestWithDates(
-        "2023-03-17T12:29:48.569Z", DEFAULT_END_DATE.toString(), subscriptionNumber);
+  private PartnerEntitlementV1 givenPartnerEntitlement(String subNumber) {
+    return givenPartnerEntitlementWithDates(
+        "2023-03-17T12:29:48.569Z", DEFAULT_END_DATE.toString(), subNumber);
   }
 
-  private ContractRequest givenContractRequestWithDates(String startDate, String endDate) {
-    return givenContractRequestWithDates(startDate, endDate, SUBSCRIPTION_NUMBER);
-  }
-
-  private ContractRequest givenContractRequestWithDates(
+  private PartnerEntitlementV1 givenPartnerEntitlementWithDates(
       String startDate, String endDate, String subscriptionNumber) {
-    var contract = new PartnerEntitlementContract();
     var entitlement = new PartnerEntitlementV1();
-    var cloudIdentifiers = new PartnerEntitlementContractCloudIdentifiers();
     var partnerIdentity = new PartnerIdentityV1();
     var rhEntitlement = new RhEntitlementV1();
     var purchase = new PurchaseV1();
@@ -1083,23 +1081,18 @@ class ContractServiceTest extends BaseUnitTest {
     entitlement.setSourcePartner(ContractSourcePartnerEnum.AWS.getCode());
     rhEntitlement.setSku(SKU);
     purchase.setVendorProductCode("1234567890abcdefghijklmno");
-    cloudIdentifiers.setProductCode("1234567890abcdefghijklmno");
     entitlement.setRhAccountId(ORG_ID);
     rhEntitlement.setSubscriptionNumber(subscriptionNumber);
-    contract.setRedHatSubscriptionNumber(subscriptionNumber);
 
     var saasContract = new SaasContractV1();
     purchase.setContracts(List.of(saasContract));
     saasContract.setDimensions(List.of(controlPlaneDimension("2"), fourCpuHourDimension("4")));
     saasContract.setStartDate(entitlement.getEntitlementDates().getStartDate());
-    contract.setCloudIdentifiers(cloudIdentifiers);
 
-    ContractRequest contractRequest = new ContractRequest();
-    contractRequest.setPartnerEntitlement(entitlement);
     entitlement.setPartnerIdentities(partnerIdentity);
     entitlement.setPurchase(purchase);
     entitlement.setRhEntitlements(List.of(rhEntitlement));
-    return contractRequest;
+    return entitlement;
   }
 
   @Transactional

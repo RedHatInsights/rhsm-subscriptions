@@ -70,7 +70,7 @@ public class OfferingMarketplaceComponentTest extends BaseContractComponentTest 
 
     domain.Contract awsContract =
         domain.Contract.buildRosaContract(orgId, BillingProvider.AWS, capacity, sharedSku);
-    String azureOrgId = givenOrgIdWithSuffix("_azure");
+    String azureOrgId = givenOrgId();
     domain.Contract azureContract =
         domain.Contract.buildRosaContract(azureOrgId, BillingProvider.AZURE, capacity, sharedSku);
 
