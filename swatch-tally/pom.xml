@@ -101,11 +101,15 @@
     </dependency>
     <dependency>
       <groupId>com.redhat.swatch</groupId>
-      <artifactId>swatch-core</artifactId>
+      <artifactId>swatch-model-events</artifactId>
     </dependency>
     <dependency>
       <groupId>com.redhat.swatch</groupId>
       <artifactId>swatch-model-usage-events</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.redhat.swatch</groupId>
+      <artifactId>swatch-core</artifactId>
     </dependency>
     <dependency>
       <groupId>com.redhat.swatch</groupId>

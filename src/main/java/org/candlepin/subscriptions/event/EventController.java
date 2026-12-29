@@ -42,6 +42,7 @@ import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.candlepin.subscriptions.configuration.FeatureFlags;
 import org.candlepin.subscriptions.db.EventRecordRepository;
 import org.candlepin.subscriptions.db.model.EventRecord;
 import org.candlepin.subscriptions.db.model.config.OptInType;
@@ -68,6 +69,8 @@ public class EventController {
   private final EventConflictResolver eventConflictResolver;
   private final EventNormalizer eventNormalizer;
   private final MeterRegistry meterRegistry;
+  private final UsageEventProducer usageEventProducer;
+  private final FeatureFlags featureFlags;
 
   public EventController(
       EventRecordRepository repo,
@@ -76,7 +79,9 @@ public class EventController {
       TransactionHandler transactionHandler,
       EventConflictResolver eventConflictResolver,
       EventNormalizer eventNormalizer,
-      MeterRegistry meterRegistry) {
+      MeterRegistry meterRegistry,
+      UsageEventProducer usageEventProducer,
+      FeatureFlags featureFlags) {
     this.repo = repo;
     this.objectMapper = objectMapper;
     this.optInController = optInController;
@@ -84,6 +89,8 @@ public class EventController {
     this.eventConflictResolver = eventConflictResolver;
     this.eventNormalizer = eventNormalizer;
     this.meterRegistry = meterRegistry;
+    this.usageEventProducer = usageEventProducer;
+    this.featureFlags = featureFlags;
   }
 
   /**
@@ -176,6 +183,8 @@ public class EventController {
       throws BatchListenerFailedException {
     ServiceInstancesResult result = parseServiceInstancesResult(eventJsonList);
     List<EventRecord> savedEvents = new ArrayList<>();
+    Optional<Integer> failedSaveIndex = Optional.empty();
+
     try {
       if (!result.indexedEvents.isEmpty()) {
         // Check to see if any of the incoming Events are in conflict and if so, resolve them.
@@ -190,26 +199,38 @@ public class EventController {
     } catch (Exception saveAllException) {
       log.warn(
           "Failed to save events. Retrying individually {} events.", result.indexedEvents.size());
-      result.indexedEvents.forEach(indexedPair -> {
+      for (Pair<Event, Integer> indexedPair : result.indexedEvents) {
         try {
           savedEvents.addAll(
               transactionHandler.runInNewTransaction(() ->
                   repo.saveAll(
-                      eventConflictResolver.resolveIncomingEvents(List.of(indexedPair.getKey())))));
+                      eventConflictResolver.resolveIncomingEventsWithStrategies(
+                          List.of(indexedPair.getKey())))));
         } catch (Exception individualSaveException) {
           log.warn(
               "Failed to save individual event record: {} with error {}.",
               indexedPair.getKey(),
               ExceptionUtils.getStackTrace(individualSaveException));
-          throw new BatchListenerFailedException(
-              individualSaveException.getMessage(), indexedPair.getValue());
+          // Stop on the first failure and let Kafka retry from this index. Continuing past a
+          // failure risks duplicate PAYG deduction events when Kafka reprocesses the batch.
+          failedSaveIndex = Optional.of(indexedPair.getValue());
+          break;
         }
-      });
+      }
+    }
+
+    if (featureFlags.isEnabled(FeatureFlags.ENABLE_EVENT_DRIVEN_TALLY)) {
+      usageEventProducer.produceUsageEvents(savedEvents);
     }
 
     // create the ingested usage metrics for created events
     updateIngestedUsage(savedEvents);
 
+    if (failedSaveIndex.isPresent()) {
+      throw new BatchListenerFailedException(
+          "Failed to save individual event record. Retrying from failed index.",
+          failedSaveIndex.get());
+    }
     if (result
         .failedOnIndex
         .map(index -> index.compareTo(eventJsonList.size() - 1) < 0)
@@ -222,7 +243,7 @@ public class EventController {
   }
 
   public List<EventRecord> resolveEventConflicts(List<Event> toResolve) {
-    return eventConflictResolver.resolveIncomingEvents(toResolve);
+    return eventConflictResolver.resolveIncomingEventsWithStrategies(toResolve);
   }
 
   private ServiceInstancesResult parseServiceInstancesResult(List<String> eventJsonList) {
@@ -250,21 +271,30 @@ public class EventController {
   }
 
   private Optional<Event> processEvent(Event eventToProcess) {
+    boolean isHbiEvent = "HBI_HOST".equalsIgnoreCase(eventToProcess.getServiceType());
+
+    if (isHbiEvent) {
+      // HBI events bypass product tag validation — isValidProductTag only matches
+      // PAYG-eligible tags, but HBI events carry traditional (non-PAYG) RHEL tags.
+      if (!isValidInstanceId(eventToProcess) || !isValidMeasurement(eventToProcess)) {
+        log.warn(ErrorCode.INVALID_EVENT_CONSUMER_ERROR.toString(), eventToProcess);
+        return Optional.empty();
+      }
+      // An org that has not been opted-in will not get tallied nightly, so there is no reason
+      // to further process and store the event.
+      if (!optInController.isOptedIn(eventToProcess.getOrgId())) {
+        log.debug("Skipping HBI event because the org was not opted-in");
+        return Optional.empty();
+      }
+      return Optional.of(eventToProcess);
+    }
+
     if (!validateServiceInstanceEvent(eventToProcess)) {
       log.warn(ErrorCode.INVALID_EVENT_CONSUMER_ERROR.toString(), eventToProcess);
       return Optional.empty();
     }
 
-    // Events coming from HBI must be checked to ensure that the org is opted in.
-    // An org that has not been opted-in will not get tallied nightly, so there is no reason
-    // to further process and store the event.
-    boolean isHbiEvent = "HBI_HOST".equalsIgnoreCase(eventToProcess.getServiceType());
-    if (isHbiEvent && !optInController.isOptedIn(eventToProcess.getOrgId())) {
-      log.debug("Skipping HBI event because the org was not opted-in");
-      return Optional.empty();
-    }
-
-    if (StringUtils.hasText(eventToProcess.getOrgId()) && !isHbiEvent) {
+    if (StringUtils.hasText(eventToProcess.getOrgId())) {
       log.debug(
           "Ensuring orgId={} has been set up for syncing/reporting.", eventToProcess.getOrgId());
       ensureOptIn(eventToProcess.getOrgId());
@@ -376,12 +406,24 @@ public class EventController {
   private void updateIngestedUsage(List<EventRecord> eventRecords) {
     for (EventRecord eventRecord : eventRecords) {
       Event event = eventRecord.getEvent();
-      if (event.getProductTag() == null || event.getMeasurements() == null) {
-        continue;
+      if (event.getMeasurements() != null) {
+        updateMeasurementsForEvent(event);
       }
+    }
+  }
+
+  private void updateMeasurementsForEvent(Event event) {
+    if (event.getProductTag() != null && !event.getProductTag().isEmpty()) {
       for (String tag : event.getProductTag()) {
         for (Measurement measurement : event.getMeasurements()) {
           updateIngestedUsageCounterFor(event, tag, measurement);
+        }
+      }
+    } else {
+      // HBI events set productTag on individual measurements rather than on the top-level event.
+      for (Measurement measurement : event.getMeasurements()) {
+        if (measurement.getProductTag() != null) {
+          updateIngestedUsageCounterFor(event, measurement.getProductTag(), measurement);
         }
       }
     }

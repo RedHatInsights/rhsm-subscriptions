@@ -377,7 +377,8 @@ public class TallyWorkerConfiguration {
     var props = kafkaProperties.buildConsumerProperties();
     props.put(
         ConsumerConfig.MAX_POLL_RECORDS_CONFIG, enabledOrgsTopicProperties.getMaxPollRecords());
-    var jsonDeserializer = new JsonDeserializer<>(EnabledOrgsRequest.class, objectMapper, false);
+    var jsonDeserializer = new JsonDeserializer<>(EnabledOrgsRequest.class, objectMapper);
+    jsonDeserializer.setUseTypeHeaders(false);
     var factory =
         new DefaultKafkaConsumerFactory<>(props, new StringDeserializer(), jsonDeserializer);
     factory.setValueDeserializer(jsonDeserializer);
@@ -429,6 +430,25 @@ public class TallyWorkerConfiguration {
   }
 
   @Bean
+  public ProducerFactory<String, UsageEvent> usageEventProducerFactory(
+      KafkaProperties kafkaProperties, ObjectMapper objectMapper) {
+    DefaultKafkaProducerFactory<String, UsageEvent> factory =
+        new DefaultKafkaProducerFactory<>(getProducerProperties(kafkaProperties));
+    factory.setValueSerializer(new JsonSerializer<>(objectMapper));
+    return factory;
+  }
+
+  @Bean
+  public KafkaTemplate<String, UsageEvent> usageEventKafkaTemplate(
+      ProducerFactory<String, UsageEvent> usageEventProducerFactory,
+      KafkaProperties kafkaProperties) {
+    KafkaTemplate<String, UsageEvent> kafkaTemplate =
+        new KafkaTemplate<>(usageEventProducerFactory);
+    kafkaTemplate.setObservationEnabled(kafkaProperties.getTemplate().isObservationEnabled());
+    return kafkaTemplate;
+  }
+
+  @Bean
   @Qualifier("usageConsumerFactory")
   ConsumerFactory<String, UsageEvent> usageConsumerFactory(
       KafkaProperties kafkaProperties,
@@ -436,7 +456,8 @@ public class TallyWorkerConfiguration {
       @Qualifier("usageTopicProperties") TaskQueueProperties taskQueueProperties) {
     var props = kafkaProperties.buildConsumerProperties();
     props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, taskQueueProperties.getMaxPollRecords());
-    var jsonDeserializer = new JsonDeserializer<>(UsageEvent.class, objectMapper, false);
+    var jsonDeserializer = new JsonDeserializer<>(UsageEvent.class, objectMapper);
+    jsonDeserializer.setUseTypeHeaders(false);
     var valueDeserializer = new ErrorHandlingDeserializer<>(jsonDeserializer);
     return new DefaultKafkaConsumerFactory<>(props, new StringDeserializer(), valueDeserializer);
   }

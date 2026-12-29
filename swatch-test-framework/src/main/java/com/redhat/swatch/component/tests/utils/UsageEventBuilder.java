@@ -21,6 +21,7 @@
 package com.redhat.swatch.component.tests.utils;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.candlepin.subscriptions.json.Measurement;
 import org.candlepin.subscriptions.json.TargetHost;
@@ -112,11 +113,11 @@ public class UsageEventBuilder {
     event.setTargetHost(targetHost);
 
     event.setTimestamp(timestamp);
-    if (productTag != null) {
-      event.setProductTag(productTag);
-    }
     if (measurement != null) {
-      event.setMeasurement(measurement);
+      if (productTag != null) {
+        measurement.setProductTag(productTag);
+      }
+      event.setMeasurements(List.of(measurement));
     }
     return event;
   }

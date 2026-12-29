@@ -21,7 +21,6 @@
 package org.candlepin.subscriptions.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -62,7 +61,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class EventConflictResolverTest {
+class PaygEventResolutionStrategyTest {
 
   private static final ApplicationClock CLOCK = new TestClockConfiguration().adjustableClock();
   private static final ObjectMapper MAPPER;
@@ -80,11 +79,13 @@ class EventConflictResolverTest {
   }
 
   @Mock private EventRecordRepository repo;
-  private EventConflictResolver resolver;
+  private PaygEventResolutionStrategy strategy;
 
   @BeforeEach
   void setupTest() {
-    this.resolver = new EventConflictResolver(repo, Mappers.getMapper(ResolvedEventMapper.class));
+    ResolvedEventMapper mapper = Mappers.getMapper(ResolvedEventMapper.class);
+    EventNormalizer normalizer = new EventNormalizer(mapper);
+    this.strategy = new PaygEventResolutionStrategy(repo, mapper, normalizer);
   }
 
   static Stream<Arguments> noResolutionRequiredScenarios() {
@@ -538,10 +539,10 @@ class EventConflictResolverTest {
     when(repo.findConflictingEvents(conflictCheckKeys)).thenReturn(existingEventRecords);
 
     List<Event> incomingEvents = expectedIncoming.stream().map(EventArgument::toEvent).toList();
-    List<EventRecord> resolved = resolver.resolveIncomingEvents(incomingEvents);
+    List<EventRecord> resolved = strategy.resolve(incomingEvents);
 
     List<Event> expectedResolvedEvents =
-        expectedResolved.stream().map(EventArgument::toEvent).toList();
+        expectedResolved.stream().map(EventArgument::toExpectedResolvedEvent).toList();
     assertEvents(expectedResolvedEvents, resolved.stream().map(EventRecord::getEvent).toList());
   }
 
@@ -591,7 +592,7 @@ class EventConflictResolverTest {
         List.of(event(Map.of(CORES, 50.0)).withTimestamp(baseTime).toEvent());
 
     // Execute the conflict resolution
-    List<EventRecord> resolvedEvents = resolver.resolveIncomingEvents(incomingEvents);
+    List<EventRecord> resolvedEvents = strategy.resolve(incomingEvents);
 
     // The bug manifests here: due to null recordDate after flattening,
     // the resolver might create a deduction for the wrong event
@@ -599,8 +600,8 @@ class EventConflictResolverTest {
     // Expected behavior: Should deduct the newer event (cores=12)
     List<Event> expectedEvents =
         List.of(
-            deduction(Map.of(CORES, -10.0)).withTimestamp(baseTime).toEvent(),
-            event(Map.of(CORES, 50.0)).withTimestamp(baseTime).toEvent());
+            deduction(Map.of(CORES, -10.0)).withTimestamp(baseTime).toExpectedResolvedEvent(),
+            event(Map.of(CORES, 50.0)).withTimestamp(baseTime).toExpectedResolvedEvent());
 
     // This assertion should fail due to the bug
     List<Event> actualEvents = resolvedEvents.stream().map(EventRecord::getEvent).toList();
@@ -625,22 +626,6 @@ class EventConflictResolverTest {
     Event existingEvent = createEvent(instanceId, timestamp);
     existingEvent.setMeasurements(measurements);
     return existingEvent;
-  }
-
-  private void assertMetricIdValue(Event event, String metricId, Double value) {
-    List<Measurement> matching =
-        event.getMeasurements().stream().filter(m -> metricId.equals(m.getMetricId())).toList();
-    assertFalse(matching.isEmpty(), "Did not find an measurement matching metric_id: " + metricId);
-    Measurement measurement = matching.get(0);
-    assertEquals(metricId, measurement.getMetricId());
-    assertEquals(value, measurement.getValue());
-  }
-
-  private void assertDeductionEvent(
-      Event deductionEvent, String instanceId, String metricId, Double value) {
-    assertEquals(instanceId, deductionEvent.getInstanceId());
-    assertEquals(AmendmentType.DEDUCTION, deductionEvent.getAmendmentType());
-    assertMetricIdValue(deductionEvent, metricId, value);
   }
 
   private void assertEvents(List<Event> expected, List<Event> actual) {
@@ -725,6 +710,20 @@ class EventConflictResolverTest {
       event.setUsage(usage);
       event.setBillingProvider(billingProvider);
       event.setBillingAccountId(Optional.ofNullable(billingAccountId));
+      return event;
+    }
+
+    Event toExpectedResolvedEvent() {
+      Event event = toEvent();
+      String tag = tags.stream().sorted().findFirst().orElseThrow();
+      event.setMeasurements(
+          event.getMeasurements().stream()
+              .map(m ->
+                  new Measurement()
+                      .withMetricId(m.getMetricId())
+                      .withValue(m.getValue())
+                      .withProductTag(tag))
+              .toList());
       return event;
     }
 
