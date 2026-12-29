@@ -37,7 +37,8 @@ public class SimpleAwsComponentTest extends BaseAwsComponentTest {
 
   private static final double TOTAL_VALUE = 2.0;
 
-  /** Verify billable usage is sent to AWS Marketplace with Succeeded status. */
+  /** Verify billable usage is metered to AWS Marketplace with the aggregate total value. */
+  @TestPlanName("producer-aws-usage-quantity-TC001")
   @Test
   public void testValidAwsUsageMessages() {
     String metricId = Product.ROSA.getFirstMetric().getId();
@@ -53,6 +54,8 @@ public class SimpleAwsComponentTest extends BaseAwsComponentTest {
         BILLABLE_USAGE_STATUS,
         MessageValidators.aggregateMatches(awsAccountId, BillableUsage.Status.SUCCEEDED),
         1);
+
+    wiremock.verifyBatchMeterUsageQuantity(TOTAL_VALUE);
   }
 
   /** Verify null usage message is handled gracefully (no crash, no AWS call). */
