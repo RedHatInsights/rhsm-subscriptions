@@ -73,4 +73,16 @@ public final class AwsTestHelper {
 
     return aggregate;
   }
+
+  public static BillableUsageAggregate createUsageAggregateWithBillingProvider(
+      String productId,
+      String billingAccountId,
+      String metricId,
+      double totalValue,
+      String orgId,
+      String billingProvider) {
+    var aggregate = createUsageAggregate(productId, billingAccountId, metricId, totalValue, orgId);
+    aggregate.getAggregateKey().setBillingProvider(billingProvider);
+    return aggregate;
+  }
 }

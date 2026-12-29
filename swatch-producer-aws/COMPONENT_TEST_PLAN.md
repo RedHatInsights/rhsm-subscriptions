@@ -40,6 +40,27 @@ Test cases should be testable locally and in deployed environments.
 
 # Test Cases
 
+## Billing provider filtering
+
+The AWS producer skips billable-usage aggregates for other billing providers and continues
+processing valid AWS aggregates.
+
+**producer-aws-provider-filtering-TC001 - Skip Azure and continue processing AWS**
+
+- **Description**: Verify that an Azure aggregate does not reach AWS Marketplace and does not
+  prevent a valid AWS aggregate from being processed afterward.
+- **Setup**:
+  - WireMock returns valid AWS usage contexts for both aggregate billing accounts
+  - Kafka topics for billable-usage hourly aggregate and status are available
+- **Action**:
+  - Produce an Azure aggregate followed by a valid AWS aggregate using the same Kafka key
+- **Verification**:
+  - Wait for `SUCCEEDED` on `billable-usage.status` for the AWS billing account
+  - Verify exactly one `BatchMeterUsage` request was sent
+- **Expected Result**:
+  - The Azure aggregate is not sent to AWS Marketplace
+  - The AWS aggregate succeeds and reaches AWS Marketplace
+
 ## Customer identification on BatchMeterUsage
 
 Usage records always use `CustomerAWSAccountId` from `AwsUsageContext.customerAwsAccountId`. Covered by component tests in `CustomerAwsAccountIdComponentTest`.

@@ -355,7 +355,10 @@ Java component tests verify the status and error code on the billable-usage stat
   - Create an aggregate whose billingProvider is aws.
   - Stub a successful Contracts, OAuth, and Marketplace flow for a following valid Azure aggregate.
 - **Action:** Publish the AWS aggregate, followed by one valid Azure aggregate on the same partition.
-- **Verification:** Read the Azure aggregate's status and inspect Contracts, OAuth, and Marketplace request journals.
+- **Verification:**
+  - Read the Azure aggregate's status and verify the AWS aggregate has no status.
+  - Verify only one Contracts usage-context request and one Azure Marketplace request.
+  - Allow zero or one OAuth request because the token may be cached.
 - **Expected Result:**
   - No status or outbound HTTP request is produced for the AWS aggregate.
   - The following Azure aggregate produces one succeeded status and one successful Azure usage request.
