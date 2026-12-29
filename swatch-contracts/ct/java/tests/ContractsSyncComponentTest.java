@@ -1211,11 +1211,6 @@ public class ContractsSyncComponentTest extends BaseContractComponentTest {
         "Sync offering should succeed");
   }
 
-  private void stubPartnerAndSearch(Contract... contracts) {
-    wiremock.forPartnerAPI().stubPartnerSubscriptions(forContractsInOrgId(orgId, contracts));
-    wiremock.forSearchApi().stubGetSubscriptionBySubscriptionNumber(contracts);
-  }
-
   private void thenAssertContractsPresentBySubscriptionNumber(Contract... expected) {
     thenAssertContractsForOrg(contracts -> {
       assertEquals(

@@ -2116,6 +2116,91 @@ This section verifies the automatic contract termination behavior when contracts
 - **Expected Results**:
   - HTTP 400 Bad Request
 
+## Capacity Report Across Subscription Segments
+
+**capacity-report-segments-TC001 - Capacity for a Window Covered by an Older Subscription Segment**
+- **Description**: Verify that a capacity report window keeps reporting the capacity of the subscription segment covering it after a renewal adds a newer segment for the same subscription number.
+- **Setup**:
+  - ROSA contract (original segment) with cores capacity covering a past report window
+  - Partner gateway stubbed for the contract's entitlement
+- **Action**: `GET /api/rhsm-subscriptions/v1/capacity/products/{product_id}/{metric_id}`
+- **Test Steps**:
+  1. Sync contracts and verify the covered window reports the original capacity
+  2. Stub a renewal entitlement carrying both segments for the same subscription number (renewed capacity starting after the window) and sync
+  3. Verify two live segments exist for the subscription number and the original segment is not end-dated
+  4. GET capacity for a window at/after the renewal start
+  5. GET capacity for the window still covered by the older segment, with granularity=DAILY
+  6. GET capacity for a window spanning the renewal start, with granularity=DAILY
+- **Expected Results**:
+  - Windows at/after the renewal segment start report the renewed capacity
+  - Windows covered by the older segment keep reporting the original capacity
+  - Every day of a spanning window reports the capacity of the segment effective on that day, without double-counting overlapping days
+
+**capacity-report-segments-TC002 - Unlimited Capacity for a Window Covered by an Older Subscription Segment**
+- **Description**: Verify the same renewal scenario for a subscription with has_unlimited_usage=true. The unlimited flag is evaluated on the segment in effect on each day, like the capacity values, so a renewal must not drop unlimited capacity from windows covered by the older segment.
+- **Setup**:
+  - RHEL offering with has_unlimited_usage=true synced
+  - Original unlimited subscription segment covering a past report window
+- **Action**: `GET /api/rhsm-subscriptions/v1/capacity/products/{product_id}/{metric_id}`
+- **Test Steps**:
+  1. GET capacity for the covered window and verify every snapshot reports infinite quantity
+  2. Create a renewal segment for the same subscription number starting after the window
+  3. GET capacity for the covered window, for a post-renewal window, and for a window spanning the renewal start
+- **Expected Results**:
+  - Both segments report unlimited capacity for their respective windows
+  - Snapshots of the covered window keep reporting unlimited capacity after the renewal
+  - Every day of a spanning window reports unlimited capacity
+
+**capacity-report-segments-TC003 - No Capacity Fallback When the Renewal Lacks the Requested Metric**
+- **Description**: Verify that a renewal segment that does not carry the requested metric (for example an original ROSA segment with Cores and a renewal reporting only another dimension) does not make the capacity report fall back to the original segment's obsolete capacity. Each day reports the capacity of the segment in effect on that day, so the renewal's days report no capacity for the requested metric.
+- **Setup**:
+  - ROSA contract (original segment) with cores capacity covering a past report window
+  - Partner gateway stubbed for the contract's entitlement
+- **Action**: `GET /api/rhsm-subscriptions/v1/capacity/products/{product_id}/{metric_id}`
+- **Test Steps**:
+  1. Sync contracts and verify the covered window reports the original capacity
+  2. Stub a renewal entitlement carrying both segments for the same subscription number, where the renewal segment has only instance-hours (no cores) and starts after the window, and sync
+  3. Verify two live segments exist for the subscription number
+  4. GET capacity for the window still covered by the older segment
+  5. GET capacity for a window at/after the renewal start, with granularity=DAILY
+- **Expected Results**:
+  - Windows covered only by the older segment keep reporting the original capacity
+  - Days before the renewal start report the original capacity
+  - Days at/after the renewal start report no capacity, since the effective (renewal) segment does not carry the requested metric
+
+**capacity-report-segments-TC004 - No Capacity Fallback When the Renewal Changes the Billing Account**
+- **Description**: Verify that a renewal segment moving the subscription to a different billing account does not make the capacity report fall back to the original segment's capacity for the original account. Each day reports the capacity of the segment in effect on that day under its own billing account; the same holds for the other segment-varying filters (metric/category, SLA, usage, billing account), so a renewal failing one of them reports no capacity for its days.
+- **Setup**:
+  - Two OpenShift offerings synced (original and renewed SKU, different cores capacity)
+- **Action**: `GET /api/rhsm-subscriptions/v1/capacity/products/{product_id}/{metric_id}?billing_account_id={billing_account_id}`
+- **Test Steps**:
+  1. Create an original subscription segment covering a past report window on billing account A
+  2. Create a renewal segment for the same subscription number starting mid-window on billing account B, with renewed capacity
+  3. GET capacity for billing account A for a window spanning the renewal start, with granularity=DAILY
+  4. GET capacity for billing account B for the same window
+- **Expected Results**:
+  - For billing account A, days before the renewal start report the original capacity
+  - For billing account A, days at/after the renewal start report no capacity, since the effective (renewal) segment belongs to another account
+  - For billing account B, days at/after the renewal start report the renewed capacity
+  - For billing account B, days before the renewal start report no data
+
+**capacity-report-segments-TC005 - No Capacity Fallback When the Renewal Has No Measurements**
+- **Description**: Verify that a renewal segment that carries no measurements at all does not make the capacity report fall back to the original segment's obsolete capacity. Like the metric case, each day reports the capacity of the segment in effect on that day.
+- **Setup**:
+  - ROSA contract (original segment) with cores capacity covering a past report window
+  - Partner gateway stubbed for the contract's entitlement
+- **Action**: `GET /api/rhsm-subscriptions/v1/capacity/products/{product_id}/{metric_id}`
+- **Test Steps**:
+  1. Sync contracts and verify the covered window reports the original capacity
+  2. Stub a renewal entitlement carrying both segments for the same subscription number, where the renewal segment has no measurements at all and starts after the window, and sync
+  3. Verify two live segments exist for the subscription number
+  4. GET capacity for the window still covered by the older segment
+  5. GET capacity for a window at/after the renewal start, with granularity=DAILY
+- **Expected Results**:
+  - Windows covered only by the older segment keep reporting the original capacity
+  - Days before the renewal start report the original capacity
+  - Days at/after the renewal start report no capacity, since the effective (renewal) segment carries no measurements
+
 ## Capacity Filtering
 **capacity-report-filtering-TC001 - Filter by Service Level**
 - **Description**: Verify capacity filtering by service level

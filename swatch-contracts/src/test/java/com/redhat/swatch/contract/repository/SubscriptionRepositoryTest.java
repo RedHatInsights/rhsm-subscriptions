@@ -891,6 +891,186 @@ class SubscriptionRepositoryTest {
 
   @TestTransaction
   @Test
+  void testFilterByMostRecentSubscriptionWithinReportWindow() {
+    // A renewal adds a newer segment while the original still covers earlier windows; renewals
+    // do not end-date the original segment.
+    var original = createSubscription("org123", "sub123", "seller123");
+    original.setStartDate(now.minusDays(45).truncatedTo(ChronoUnit.SECONDS));
+    original.setEndDate(now.plusYears(1));
+
+    var renewal = createSubscription("org123", "sub123", "seller123");
+    renewal.setStartDate(now.minusDays(5).truncatedTo(ChronoUnit.SECONDS));
+    renewal.setEndDate(now.plusYears(1));
+
+    var offering =
+        createOffering("testSku1", "rosa", 1, ServiceLevel.STANDARD, Usage.PRODUCTION, "ocp");
+    offeringRepo.persist(offering);
+
+    List.of(original, renewal)
+        .forEach(x -> {
+          x.setOffering(offering);
+          subscriptionRepo.persistAndFlush(x);
+        });
+
+    // A window covered only by the original segment must keep reporting it.
+    var pastWindow =
+        subscriptionRepo.findByCriteria(
+            DbReportCriteria.builder()
+                .orgId("org123")
+                .beginning(now.minusDays(40))
+                .ending(now.minusDays(10))
+                .build(),
+            Sort.by(SubscriptionEntity_.START_DATE).descending());
+    assertEquals(1, pastWindow.size());
+    assertTrue(pastWindow.contains(original));
+
+    // A window after the renewal start reports the renewed (most recent) segment.
+    var currentWindow =
+        subscriptionRepo.findByCriteria(
+            DbReportCriteria.builder()
+                .orgId("org123")
+                .beginning(now.minusDays(4))
+                .ending(now.plusDays(1))
+                .build(),
+            Sort.by(SubscriptionEntity_.START_DATE).descending());
+    assertEquals(1, currentWindow.size());
+    assertTrue(currentWindow.contains(renewal));
+  }
+
+  @TestTransaction
+  @Test
+  void testFindSegmentsByCriteriaReturnsEverySegmentActiveInWindow() {
+    // The capacity report resolves the effective segment per snapshot day, so the query must
+    // return every segment active in the window instead of deduplicating to the most recent.
+    var original = createSubscription("org123", "sub123", "seller123");
+    original.setStartDate(now.minusDays(45).truncatedTo(ChronoUnit.SECONDS));
+    original.setEndDate(now.plusYears(1));
+
+    var renewal = createSubscription("org123", "sub123", "seller123");
+    renewal.setStartDate(now.minusDays(5).truncatedTo(ChronoUnit.SECONDS));
+    renewal.setEndDate(now.plusYears(1));
+
+    var offering =
+        createOffering("testSku1", "rosa", 1, ServiceLevel.STANDARD, Usage.PRODUCTION, "ocp");
+    offeringRepo.persist(offering);
+
+    List.of(original, renewal)
+        .forEach(x -> {
+          x.setOffering(offering);
+          subscriptionRepo.persistAndFlush(x);
+        });
+
+    // A window spanning the renewal start: both segments are active, none is discarded.
+    var spanningWindow =
+        subscriptionRepo.findSegmentsByCriteria(
+            DbReportCriteria.builder()
+                .orgId("org123")
+                .beginning(now.minusDays(40))
+                .ending(now.minusDays(3))
+                .build());
+    assertEquals(2, spanningWindow.size());
+    assertTrue(spanningWindow.contains(original));
+    assertTrue(spanningWindow.contains(renewal));
+
+    // A window ending before the renewal start: only the covering segment is active.
+    var pastWindow =
+        subscriptionRepo.findSegmentsByCriteria(
+            DbReportCriteria.builder()
+                .orgId("org123")
+                .beginning(now.minusDays(40))
+                .ending(now.minusDays(10))
+                .build());
+    assertEquals(1, pastWindow.size());
+    assertTrue(pastWindow.contains(original));
+  }
+
+  @TestTransaction
+  @Test
+  void testFindSegmentsByCriteriaDoesNotFilterSegmentsByMetric() {
+    // Metric eligibility is segment-varying: a renewal may drop the metric the original segment
+    // had. The query must return both segments so the capacity report can resolve the effective
+    // segment per day before applying the metric filter. Pre-filtering here would discard the
+    // renewal and make the report fall back to the original segment's obsolete capacity.
+    var original = createSubscription("org123", "sub123", "seller123");
+    original.setStartDate(now.minusDays(45).truncatedTo(ChronoUnit.SECONDS));
+    original.setEndDate(now.plusYears(1));
+    original.getSubscriptionMeasurements().put(physicalCores, 8.0);
+
+    var renewal = createSubscription("org123", "sub123", "seller123");
+    renewal.setStartDate(now.minusDays(5).truncatedTo(ChronoUnit.SECONDS));
+    renewal.setEndDate(now.plusYears(1));
+    renewal
+        .getSubscriptionMeasurements()
+        .put(createMeasurementKey("PHYSICAL", MetricId.fromString("Sockets")), 4.0);
+
+    var offering =
+        createOffering("testSku1", "rosa", 1, ServiceLevel.STANDARD, Usage.PRODUCTION, "ocp");
+    offeringRepo.persist(offering);
+
+    List.of(original, renewal)
+        .forEach(x -> {
+          x.setOffering(offering);
+          subscriptionRepo.persistAndFlush(x);
+        });
+
+    var segments =
+        subscriptionRepo.findSegmentsByCriteria(
+            DbReportCriteria.builder()
+                .orgId("org123")
+                .beginning(now.minusDays(40))
+                .ending(now.minusDays(3))
+                .metricId(CORES)
+                .build());
+    assertEquals(2, segments.size());
+    assertTrue(segments.contains(original));
+    assertTrue(segments.contains(renewal));
+  }
+
+  @TestTransaction
+  @Test
+  void testFindSegmentsByCriteriaDoesNotFilterSegmentsBySlaUsageOrBillingAccount() {
+    // SLA, usage and billing-account eligibility are segment-varying: a renewal may change them.
+    // The query must return both segments so the capacity report can resolve the effective
+    // segment per day before applying those filters. Pre-filtering here would discard the
+    // renewal and make the report fall back to the original segment's capacity.
+    var original = createSubscription("org123", "sub123", "account1");
+    original.setStartDate(now.minusDays(45).truncatedTo(ChronoUnit.SECONDS));
+    original.setEndDate(now.plusYears(1));
+
+    var renewal = createSubscription("org123", "sub123", "account2");
+    renewal.setStartDate(now.minusDays(5).truncatedTo(ChronoUnit.SECONDS));
+    renewal.setEndDate(now.plusYears(1));
+
+    var standardOffering =
+        createOffering("testSku1", "rosa", 1, ServiceLevel.STANDARD, Usage.PRODUCTION, "ocp");
+    var premiumOffering =
+        createOffering("testSku2", "rosa", 1, ServiceLevel.PREMIUM, Usage.DEVELOPMENT_TEST, "ocp");
+    offeringRepo.persist(standardOffering);
+    offeringRepo.persist(premiumOffering);
+
+    original.setOffering(standardOffering);
+    renewal.setOffering(premiumOffering);
+    List.of(original, renewal).forEach(subscriptionRepo::persistAndFlush);
+
+    // The criteria match only the renewal, but both segments must be returned: the
+    // original still covers the days before the renewal start.
+    var segments =
+        subscriptionRepo.findSegmentsByCriteria(
+            DbReportCriteria.builder()
+                .orgId("org123")
+                .beginning(now.minusDays(40))
+                .ending(now.minusDays(3))
+                .serviceLevel(ServiceLevel.PREMIUM)
+                .usage(Usage.DEVELOPMENT_TEST)
+                .billingAccountId("account2")
+                .build());
+    assertEquals(2, segments.size());
+    assertTrue(segments.contains(original));
+    assertTrue(segments.contains(renewal));
+  }
+
+  @TestTransaction
+  @Test
   void testMatchesOnFirstPartOfMultipartBillingAccountId() {
     OfferingEntity o1 =
         createOffering("testSku1", "rosa", 1, ServiceLevel.STANDARD, Usage.PRODUCTION, "ocp");
