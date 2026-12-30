@@ -72,7 +72,7 @@ public class ContractsDeletionComponentTest extends BaseContractComponentTest {
     thenDeleteShouldBeIdempotent(deleteResponse);
   }
 
-  @TestPlanName("contracts-termination-TC003")
+  @TestPlanName("contracts-deletion-TC003")
   @Test
   void shouldDoubleThenZeroCapacityWhenAddAndDeleteContracts() {
     // Given: An active ROSA contract exists with capacity matching its value

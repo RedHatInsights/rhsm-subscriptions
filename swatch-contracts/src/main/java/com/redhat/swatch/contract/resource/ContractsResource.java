@@ -39,8 +39,6 @@ import com.redhat.swatch.contract.openapi.model.RpcResponse;
 import com.redhat.swatch.contract.openapi.model.StatusResponse;
 import com.redhat.swatch.contract.openapi.model.Subscription;
 import com.redhat.swatch.contract.openapi.model.SubscriptionResponse;
-import com.redhat.swatch.contract.openapi.model.TerminationRequest;
-import com.redhat.swatch.contract.openapi.model.TerminationRequestData;
 import com.redhat.swatch.contract.openapi.resource.DefaultApi;
 import com.redhat.swatch.contract.repository.BillingProvider;
 import com.redhat.swatch.contract.repository.DbReportCriteria;
@@ -60,7 +58,6 @@ import io.micrometer.common.util.StringUtils;
 import io.quarkus.runtime.LaunchMode;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
@@ -433,22 +430,5 @@ public class ContractsResource implements DefaultApi {
   @RolesAllowed({"test"})
   public OfferingProductTags getSkuProductTags(String sku) throws ProcessingException {
     return offeringProductTagLookupService.findPersistedProductTagsBySku(sku);
-  }
-
-  @Override
-  @RolesAllowed({"test", "support", "service"})
-  public TerminationRequest terminateSubscription(
-      String subscriptionNumber, OffsetDateTime timestamp) throws ProcessingException {
-    if (!applicationConfiguration.isManualSubscriptionEditingEnabled()) {
-      throw new UnsupportedOperationException("Manual subscription editing is disabled");
-    }
-
-    try {
-      var msg = subscriptionSyncService.terminateSubscription(subscriptionNumber, timestamp);
-      return new TerminationRequest().data(new TerminationRequestData().terminationMessage(msg));
-    } catch (EntityNotFoundException e) {
-      throw new NotFoundException(
-          "Subscription " + subscriptionNumber + " either does not exist or is already terminated");
-    }
   }
 }

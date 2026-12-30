@@ -22,14 +22,7 @@ package tests;
 
 import static api.PartnerApiStubs.PartnerSubscriptionsStubRequest.forContract;
 import static com.redhat.swatch.component.tests.utils.DateUtils.assertDatesAreEqual;
-import static domain.Contract.buildRosaContract;
-import static java.util.concurrent.TimeUnit.MINUTES;
-import static java.util.concurrent.TimeUnit.SECONDS;
-import static org.awaitility.Awaitility.await;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.lessThan;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,7 +40,6 @@ import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Optional;
 import org.apache.http.HttpStatus;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 public class ContractsTerminationComponentTest extends BaseContractComponentTest {
@@ -116,7 +108,7 @@ public class ContractsTerminationComponentTest extends BaseContractComponentTest
     whenUpdateContractViaMessageBroker(contract);
 
     // Wait for the contract to be processed
-    AwaitilityUtils.until(() -> service.getContracts(contract).size(), is(1));
+    AwaitilityUtils.until(() -> service.getContracts(contract).size(), size -> size == 1);
 
     // Then: The contract should be created with the end date from the message
     var actual = thenContractIsCreatedViaMessageBroker(contract);
@@ -144,36 +136,32 @@ public class ContractsTerminationComponentTest extends BaseContractComponentTest
   @Test
   void shouldDecreaseCapacityWhenContractIsTerminated() {
     // Given: An active ROSA contract exists with capacity
-    Contract contract =
-        buildRosaContract(orgId, BillingProvider.AWS, Map.of(CORES, ROSA_CORES_CAPACITY));
-    givenContractIsCreated(contract);
+    Contract contract = givenContractCreatedViaMessageBroker();
     int initialCapacity = givenCapacityIsIncreased(contract);
 
-    // When: The contract is terminated
-    Response terminateResponse = service.terminateSubscription(contract);
-    assertThat(
-        "Terminate contract should succeed", terminateResponse.statusCode(), is(HttpStatus.SC_OK));
+    // When: A Partner Gateway message sets the contract end date in the past
+    whenUpdateContractViaMessageBroker(contract, OffsetDateTime.now().minusMinutes(30));
 
     // Then: The capacity decreases to zero
     int newCapacity = thenCapacityIsDecreased(contract, initialCapacity);
-    assertThat("Capacity should have decreased", newCapacity, lessThan(initialCapacity));
-    assertThat("Capacity should be 0", newCapacity, equalTo(0));
+    assertTrue(newCapacity < initialCapacity, "Capacity should have decreased");
+    assertEquals(0, newCapacity, "Capacity should be 0");
   }
 
   @TestPlanName("contracts-termination-TC007")
   @Test
-  void shouldUpdateSubscriptionTableWhenContractIsTerminated() {
+  void shouldUpdateSubscriptionTableWhenEndDateChanges() {
     // Given: An active subscription exists for a RHEL product
     var subscription = givenRhelSubscriptionIsActiveInCapacityReport();
 
-    // When: The subscription is terminated (setting end date to tomorrow at 23:59:59)
+    // When: The subscription is updated with an end date of tomorrow at 23:59:59
     OffsetDateTime terminationDate =
         OffsetDateTime.now().plusDays(1).withHour(23).withMinute(59).withSecond(59).withNano(0);
-    Response terminationResponse = service.terminateSubscription(subscription, terminationDate);
-    assertThat(
-        "Terminate subscription should succeed",
-        terminationResponse.statusCode(),
-        is(HttpStatus.SC_OK));
+    Subscription updatedSubscription = subscription.toBuilder().endDate(terminationDate).build();
+    assertEquals(
+        HttpStatus.SC_OK,
+        service.saveSubscriptions(true, updatedSubscription).statusCode(),
+        "Updating subscription should succeed");
 
     // Then: The subscription table is updated with next_event_date and next_event_type
     thenSubscriptionIsUpdatedWithNextEventData(subscription, terminationDate);
@@ -195,7 +183,6 @@ public class ContractsTerminationComponentTest extends BaseContractComponentTest
     return whenSendContractViaMessageBroker(contract);
   }
 
-  /** Helper method to verify a subscription is active in the capacity report. */
   private Subscription givenRhelSubscriptionIsActiveInCapacityReport() {
     String sku = RandomUtils.generateRandom();
 
@@ -204,17 +191,15 @@ public class ContractsTerminationComponentTest extends BaseContractComponentTest
         .forProductAPI()
         .stubOfferingData(
             Offering.buildRhelOffering(sku, RHEL_CORES_CAPACITY, RHEL_SOCKETS_CAPACITY));
-    assertThat(
-        "Sync offering should succeed",
-        service.syncOffering(sku).statusCode(),
-        is(HttpStatus.SC_OK));
+    assertEquals(
+        HttpStatus.SC_OK, service.syncOffering(sku).statusCode(), "Sync offering should succeed");
 
     // build RHEL subscription
     Subscription sub = Subscription.buildRhelSubscriptionUsingSku(orgId, Map.of(), sku);
-    assertThat(
-        "Building a Rhel subscription should succeed",
+    assertEquals(
+        HttpStatus.SC_OK,
         service.saveSubscriptions(true, sub).statusCode(),
-        is(HttpStatus.SC_OK));
+        "Building a Rhel subscription should succeed");
 
     // get initial capacity
     Optional<SkuCapacityV2> skuItem =
@@ -232,8 +217,12 @@ public class ContractsTerminationComponentTest extends BaseContractComponentTest
   }
 
   private Contract whenUpdateContractViaMessageBroker(Contract initialContract) {
-    Contract updatedContract =
-        initialContract.toBuilder().endDate(OffsetDateTime.now().plusDays(30)).build();
+    return whenUpdateContractViaMessageBroker(initialContract, OffsetDateTime.now().plusDays(30));
+  }
+
+  private Contract whenUpdateContractViaMessageBroker(
+      Contract initialContract, OffsetDateTime endDate) {
+    Contract updatedContract = initialContract.toBuilder().endDate(endDate).build();
     wiremock.forPartnerAPI().stubPartnerSubscriptions(forContract(updatedContract));
     kafkaBridge.asOfPartnerGateway().send(updatedContract);
     return updatedContract;
@@ -245,13 +234,13 @@ public class ContractsTerminationComponentTest extends BaseContractComponentTest
     wiremock.forSearchApi().stubGetSubscriptionBySubscriptionNumber(contract);
 
     Response sync = service.syncOffering(contract.getOffering().getSku());
-    assertThat("Sync offering should succeed", sync.statusCode(), is(HttpStatus.SC_OK));
+    assertEquals(HttpStatus.SC_OK, sync.statusCode(), "Sync offering should succeed");
 
     // Send the contract via Message Broker
     kafkaBridge.asOfPartnerGateway().send(contract);
 
     // Wait for the contract to be processed
-    AwaitilityUtils.until(() -> service.getContracts(contract).size(), is(1));
+    AwaitilityUtils.until(() -> service.getContracts(contract).size(), size -> size == 1);
     return contract;
   }
 
@@ -272,32 +261,29 @@ public class ContractsTerminationComponentTest extends BaseContractComponentTest
           Contract initialContract, String expectedMessage) {
     service.logs().assertContains(expectedMessage);
     var contracts = service.getContracts(initialContract);
-    Assertions.assertEquals(1, contracts.size());
+    assertEquals(1, contracts.size());
     return contracts.getFirst();
   }
 
   private void thenSubscriptionIsUpdatedWithNextEventData(
       Subscription subscription, OffsetDateTime expectedNextEventDate) {
     var skuItem =
-        await("Subscription table should be updated with next event info")
-            .atMost(1, MINUTES)
-            .pollInterval(1, SECONDS)
-            .until(
-                () ->
-                    service.getSkuCapacityByProductIdForOrgAndSku(
-                        subscription.getProduct(),
-                        subscription.getOrgId(),
-                        subscription.getOffering().getSku()),
-                s ->
-                    s.isPresent()
-                        && s.get().getNextEventType() != null
-                        && s.get().getNextEventDate() != null);
+        AwaitilityUtils.until(
+            () ->
+                service.getSkuCapacityByProductIdForOrgAndSku(
+                    subscription.getProduct(),
+                    subscription.getOrgId(),
+                    subscription.getOffering().getSku()),
+            item ->
+                item.isPresent()
+                    && item.get().getNextEventType() != null
+                    && item.get().getNextEventDate() != null);
 
     assertTrue(skuItem.isPresent(), "SKU item should be present");
-    assertThat(
-        "next_event_type should be 'Subscription End'",
+    assertEquals(
+        SubscriptionEventType.SUBSCRIPTION_END,
         skuItem.get().getNextEventType(),
-        equalTo(SubscriptionEventType.SUBSCRIPTION_END));
+        "next_event_type should be 'Subscription End'");
     assertDatesAreEqual(expectedNextEventDate, skuItem.get().getNextEventDate());
   }
 }

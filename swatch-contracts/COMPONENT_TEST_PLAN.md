@@ -777,15 +777,15 @@ Component tests for GET `/api/swatch-contracts/internal/subscriptions/azureUsage
 **contracts-termination-TC006 - Ensure capacity has decreased after a contract is terminated.**
 - **Description:** Verify that the capacity of the contract is decreased after a contract is terminated.
 - **Setup:** Ensure a contract exists and is currently in an active state.
-- **Action:** Simulate a message to the subscription service to terminate an active contract.
+- **Action:** Simulate a message to the subscription service to terminate an active contract. (Partner Gateway message that updates the contract with an end date in the past).
 - **Verification:** Check the capacity of the contract using the GET API.
 - **Expected Result:**
   1. The capacity of the contract is decreased.
   
-**contracts-termination-TC007 - Ensure the subscription table is updated after a contract is terminated.**
-- **Description:** Verify that the subscription table is updated after a contract is terminated.
-- **Setup:** Ensure a contract exists and is currently in an active state.
-- **Action:** Simulate a message to the subscription service to terminate an active contract.
+**contracts-termination-TC007 - Ensure the subscription table is updated after a contract is terminated (its end date changes).**
+- **Description:** Verify that the subscription table is updated after a subscription end date changes.
+- **Setup:** Ensure a subscription exists and is currently in an active state.
+- **Action:** Update the subscription with an end date of tomorrow at 23:59:59.
 - **Verification:** Check the subscription table using the GET API.
 - **Expected Result:**
   1. The subscription table is updated with the correct next_event_date of tomorrow and 23:59:59.
@@ -1387,22 +1387,6 @@ This section verifies the automatic contract termination behavior when contracts
   - List subscriptions for the org via internal API
 - **Expected Results**:
   - No subscription rows are created for the org
-
-**subscriptions-termination-TC001** - **Terminate subscription with timestamp**  
-- **Description:** Verify manual subscription termination.  
-- **Setup:**
-  - Create an active subscription
-  - Confirm it appears in the active subscription search (SKU capacity report)
-- **Action:** POST `/api/swatch-contracts/internal/subscriptions/terminate/{subscription_number}?timestamp=<past>`.  
-- **Verification:**
-  - Check subscription `end_date` via internal GET subscriptions
-  - Re-query the v2 SKU capacity report (active subscription search) for the org/product
-  - Confirm the report shows zero active capacity (`meta.count` is 0)
-- **Expected Result:**  
-  - TerminationRequest with message  
-  - Subscription `end_date` set to timestamp  
-  - Subscription no longer appears in the active subscription search for the org/product/SKU  
-  - v2 SKU capacity report returns zero active capacity (`meta.count` is 0)
 
 ## Offering Synchronization
 

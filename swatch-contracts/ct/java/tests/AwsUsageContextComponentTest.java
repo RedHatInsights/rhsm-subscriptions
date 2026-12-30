@@ -184,12 +184,11 @@ public class AwsUsageContextComponentTest extends BaseContractComponentTest {
   }
 
   private Contract givenRosaContractIsTerminated() {
-    Contract contract = givenRosaContractIsCreated(10.0);
-    OffsetDateTime terminationDate = OffsetDateTime.now().minusMinutes(30);
-    assertEquals(
-        HttpStatus.SC_OK,
-        service.terminateSubscription(contract, terminationDate).statusCode(),
-        "Contract termination should succeed");
+    Contract contract =
+        Contract.buildRosaContract(orgId, BillingProvider.AWS, Map.of(CORES, 10.0)).toBuilder()
+            .endDate(OffsetDateTime.now().minusMinutes(30))
+            .build();
+    givenContractIsCreated(contract);
     return contract;
   }
 
