@@ -10,7 +10,7 @@ Start the required local services using Docker Compose:
 podman compose up -d kafka kafka-bridge kafka-setup unleash db
 ```
 
-This will start all necessary dependencies (databases, Kafka, etc.) required for the component tests.
+This starts the local Kafka, Kafka Bridge, Unleash, and database dependencies used by the tests.
 
 ### 2. Run Component Tests
 
@@ -19,6 +19,33 @@ Execute tests for a specific service. For example, to run tests for `swatch-metr
 ```bash
 ./mvnw clean install -Pcomponent-tests -pl swatch-metrics-hbi/ct -am
 ```
+
+### Prefer a Local Quarkus Service, Then Fall Back to a Test-Managed Service
+
+Start dependencies and, in a separate terminal, start `swatch-metrics-hbi` in
+Quarkus dev mode. Its `%dev` configuration uses port 8015 and the management
+interface uses port 9000:
+
+    ./mvnw -pl swatch-metrics-hbi quarkus:dev
+
+Run a component test with automatic local detection:
+
+    ./mvnw clean install -Pcomponent-tests -pl swatch-metrics-hbi/ct -am \
+      -Dtest=MetricsHbiApiComponentTest \
+      -Dsurefire.failIfNoSpecifiedTests=false \
+      -Dswatch.component-tests.services.service.quarkus.target=auto
+
+The framework checks management health at `http://localhost:9000/health` and
+checks that
+`http://localhost:8015/api/swatch-metrics-hbi/internal/openapi` identifies the
+service as `Swatch Metrics HBI Internal API`. If both checks pass, it attaches
+to the local process; otherwise, it starts the usual test-managed Quarkus process.
+The URLs are set in `test.properties`. Override them with
+`-Dswatch.component-tests.services.service.quarkus.base-url=...` and
+`-Dswatch.component-tests.services.service.quarkus.management-url=...` if your local
+ports differ. Attached mode does not start or stop the external process and cannot
+collect its logs, so use the default managed target for tests that inspect service
+logs.
 
 ## Running Tests Against OpenShift (Bonfire)
 

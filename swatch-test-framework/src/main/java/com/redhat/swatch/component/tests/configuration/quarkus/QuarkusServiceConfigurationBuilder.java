@@ -30,12 +30,24 @@ public final class QuarkusServiceConfigurationBuilder
         QuarkusServiceConfiguration> {
 
   private static final String EXPECTED_OUTPUT = "quarkus.expected-log";
-  private static final String DEPLOYMENT_METHOD = "quarkus.deployment-method";
+  private static final String TARGET = "quarkus.target";
+  private static final String BASE_URL = "quarkus.base-url";
+  private static final String MANAGEMENT_URL = "quarkus.management-url";
+  private static final String HEALTH_PATH = "quarkus.health-path";
+  private static final String OPENAPI_PATH = "quarkus.openapi-path";
+  private static final String EXPECTED_OPENAPI_TITLE = "quarkus.expected-openapi-title";
 
   @Override
   public QuarkusServiceConfiguration build() {
     QuarkusServiceConfiguration config = new QuarkusServiceConfiguration();
     loadString(EXPECTED_OUTPUT, a -> a.expectedLog()).ifPresent(config::setExpectedLog);
+    loadString(TARGET, a -> a.target()).ifPresent(config::setTarget);
+    loadString(BASE_URL, a -> a.baseUrl()).ifPresent(config::setBaseUrl);
+    loadString(MANAGEMENT_URL, a -> a.managementUrl()).ifPresent(config::setManagementUrl);
+    loadString(HEALTH_PATH, a -> a.healthPath()).ifPresent(config::setHealthPath);
+    loadString(OPENAPI_PATH, a -> a.openApiPath()).ifPresent(config::setOpenApiPath);
+    loadString(EXPECTED_OPENAPI_TITLE, a -> a.expectedOpenApiTitle())
+        .ifPresent(config::setExpectedOpenApiTitle);
     return config;
   }
 

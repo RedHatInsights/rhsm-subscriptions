@@ -36,4 +36,16 @@ public @interface QuarkusServiceConfiguration {
 
   /** Configure the expected log for the Quarkus service. */
   String expectedLog() default "Installed features";
+
+  String target() default "managed";
+
+  String baseUrl() default "";
+
+  String managementUrl() default "";
+
+  String healthPath() default "/health";
+
+  String openApiPath() default "/q/openapi";
+
+  String expectedOpenApiTitle() default "";
 }

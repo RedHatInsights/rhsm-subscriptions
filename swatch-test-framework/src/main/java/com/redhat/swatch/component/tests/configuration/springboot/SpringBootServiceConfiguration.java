@@ -22,6 +22,12 @@ package com.redhat.swatch.component.tests.configuration.springboot;
 
 public final class SpringBootServiceConfiguration {
   private String expectedLog = "Started .* in .* seconds";
+  private String target = "managed";
+  private String baseUrl;
+  private String managementUrl;
+  private String versionPath;
+  private String expectedArtifact;
+  private String expectedVersion;
 
   public String getExpectedLog() {
     return expectedLog;
@@ -29,5 +35,53 @@ public final class SpringBootServiceConfiguration {
 
   public void setExpectedLog(String expectedLog) {
     this.expectedLog = expectedLog;
+  }
+
+  public String getTarget() {
+    return target;
+  }
+
+  public void setTarget(String target) {
+    this.target = target;
+  }
+
+  public String getBaseUrl() {
+    return baseUrl;
+  }
+
+  public void setBaseUrl(String baseUrl) {
+    this.baseUrl = baseUrl;
+  }
+
+  public String getManagementUrl() {
+    return managementUrl;
+  }
+
+  public void setManagementUrl(String managementUrl) {
+    this.managementUrl = managementUrl;
+  }
+
+  public String getVersionPath() {
+    return versionPath;
+  }
+
+  public void setVersionPath(String versionPath) {
+    this.versionPath = versionPath;
+  }
+
+  public String getExpectedArtifact() {
+    return expectedArtifact;
+  }
+
+  public void setExpectedArtifact(String expectedArtifact) {
+    this.expectedArtifact = expectedArtifact;
+  }
+
+  public String getExpectedVersion() {
+    return expectedVersion;
+  }
+
+  public void setExpectedVersion(String expectedVersion) {
+    this.expectedVersion = expectedVersion;
   }
 }

@@ -36,4 +36,16 @@ public @interface SpringBootServiceConfiguration {
 
   /** Configure the expected log for the Spring Boot service. */
   String expectedLog() default "Started .* in .* seconds";
+
+  String target() default "managed";
+
+  String baseUrl() default "";
+
+  String managementUrl() default "";
+
+  String versionPath() default "";
+
+  String expectedArtifact() default "";
+
+  String expectedVersion() default "";
 }

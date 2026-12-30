@@ -119,6 +119,24 @@ To generate for a single ct module (faster):
 ./mvnw generate-test-sources -pl swatch-tally/ct -Pcomponent-tests -am
 ```
 
+### Running Component Tests Against a Local Development Service
+
+When debugging a service, build and install its reactor dependencies before starting
+dev mode; otherwise Maven may be unable to resolve local snapshot artifacts:
+
+```shell
+./mvnw -pl <service> -am install -DskipTests
+```
+
+Start the service using the command and ports documented in its development README.
+Then run its component tests with the service-specific `target=auto` property to
+attach when the local instance passes health and identity checks, falling back to
+the test-managed process otherwise. The property scope uses the Java service field
+name from the component-test base class. See
+[the component-test framework guide](docs/component-tests.md) and the service's
+`ct/README.md` for the exact command. Tests that inspect service
+logs should use the default managed target.
+
 ### Avoiding Maven / IntelliJ Build Conflicts
 
 Maven and IntelliJ both write annotation processor output (MapStruct impls, Hibernate
