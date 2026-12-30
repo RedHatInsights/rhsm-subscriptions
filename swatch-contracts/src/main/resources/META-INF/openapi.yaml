@@ -585,41 +585,6 @@ paths:
         - support: [ ]
         - test: [ ]
         - service: [ ]
-  /api/swatch-contracts/internal/subscriptions/terminate/{subscription_number}:
-    description: "Terminate a subscription with a given end date. **DEPRECATED**: This API is to be deleted in SWATCH-5748"
-    parameters:
-      - name: subscription_number
-        in: path
-        required: true
-        schema:
-          type: string
-        description: "Subscription Number to terminate."
-    post:
-      operationId: terminateSubscription
-      summary: "Terminate a subscription."
-      deprecated: true
-      parameters:
-        - name: timestamp
-          description: "The termination timestamp to use."
-          in: query
-          required: true
-          schema:
-            type: string
-            format: date-time
-      responses:
-        '200':
-          description: "The termination request was successful"
-          content:
-            application/vnd.api+json:
-              schema:
-                $ref: "#/components/schemas/TerminationRequest"
-        default:
-          $ref: '#/components/responses/ErrorResponse'
-      security:
-        - support: [ ]
-        - test: [ ]
-        - service: [ ]
-
   /api/rhsm-subscriptions/v1/subscriptions/products/{product_id}:
     description: "Operations for total capacity by SKU for all of the org's active subscriptions for given Swatch product ID."
     parameters:
@@ -1495,13 +1460,6 @@ components:
         billing_factor:
           type: number
           format: double
-    TerminationRequest:
-      properties:
-        data:
-          type: object
-          properties:
-            termination_message:
-              type: string
     RpcResponse:
       properties:
         result:

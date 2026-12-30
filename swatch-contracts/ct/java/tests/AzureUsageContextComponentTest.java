@@ -104,11 +104,13 @@ public class AzureUsageContextComponentTest extends BaseContractComponentTest {
   }
 
   private Contract givenExistingRosaContractTerminated() {
-    Contract contract = givenExistingRosaContract();
-    assertEquals(
-        HttpStatus.SC_OK,
-        service.terminateSubscription(contract, OffsetDateTime.now().minusMinutes(30)).statusCode(),
-        "Contract termination should succeed");
+    String sku = RandomUtils.generateRandom();
+    Contract contract =
+        Contract.buildRosaContract(orgId, BillingProvider.AZURE, Map.of(CORES, 10.0), sku)
+            .toBuilder()
+            .endDate(OffsetDateTime.now().minusMinutes(30))
+            .build();
+    givenContractIsCreated(contract);
     return contract;
   }
 

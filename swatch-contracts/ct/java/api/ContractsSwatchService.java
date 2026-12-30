@@ -69,8 +69,6 @@ public class ContractsSwatchService extends SwatchService {
       "/api/rhsm-subscriptions/v1/capacity/products/{product_id}/{metric_id}";
   private static final String BILLING_ACCOUNT_IDS_ENDPOINT =
       "/api/swatch-contracts/v1/subscriptions/billing_account_ids";
-  private static final String TERMINATE_SUBSCRIPTION_ENDPOINT =
-      ENDPOINT_PREFIX + "/subscriptions/terminate/{subscription_number}";
   private static final String SYNC_CONTRACTS_BY_ORG_ENDPOINT =
       ENDPOINT_PREFIX + "/rpc/sync/contracts/%s";
   private static final String SYNC_ALL_CONTRACTS_ENDPOINT = ENDPOINT_PREFIX + "/rpc/contracts/sync";
@@ -547,24 +545,6 @@ public class ContractsSwatchService extends SwatchService {
     }
 
     return request.when().get(CAPACITY_REPORT_ENDPOINT);
-  }
-
-  public Response terminateSubscription(Subscription subscription) {
-    return terminateSubscription(subscription, OffsetDateTime.now());
-  }
-
-  public Response terminateSubscription(Subscription subscription, OffsetDateTime timestamp) {
-    Objects.requireNonNull(subscription, "contract must not be null");
-    Objects.requireNonNull(
-        subscription.getSubscriptionNumber(), "subscriptionNumber must not be null");
-    Objects.requireNonNull(timestamp, "timestamp must not be null");
-
-    return given()
-        .headers(SECURITY_HEADERS)
-        .pathParam("subscription_number", subscription.getSubscriptionNumber())
-        .queryParam("timestamp", timestamp.toString())
-        .when()
-        .post(TERMINATE_SUBSCRIPTION_ENDPOINT);
   }
 
   public Response syncContractsByOrg(String orgId) {
