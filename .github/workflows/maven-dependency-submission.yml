@@ -1,0 +1,42 @@
+name: Submit Maven dependency graph
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - pom.xml
+      - "**/pom.xml"
+      - mvnw
+      - ".mvn/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maven-dependency-submission-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  submit-dependency-graph:
+    name: Submit Maven dependency snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Submit dependency snapshot
+        uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c # v6.0.1
