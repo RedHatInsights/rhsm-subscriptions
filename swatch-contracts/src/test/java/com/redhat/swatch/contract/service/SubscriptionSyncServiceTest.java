@@ -878,7 +878,7 @@ class SubscriptionSyncServiceTest {
   void shouldDeleteStoredSubscriptionWhenUpstreamFilteredByFutureStart() {
     var subscription = createSubscription();
     var dto = createDto("456", 1);
-    dto.setEffectiveStartDate(toEpochMillis(NOW.plusMonths(2).plusDays(1)));
+    dto.setEffectiveStartDate(toEpochMillis(NOW.plusDays(61)));
     dto.setEffectiveEndDate(toEpochMillis(NOW.plusMonths(14)));
     when(subscriptionService.streamByOrgId(any())).thenReturn(Stream.of(subscription));
     when(subscriptionSearchService.getSubscriptionsByOrgId(any())).thenReturn(List.of(dto));
