@@ -23,9 +23,6 @@ package tests;
 import static api.PartnerApiStubs.PartnerSubscriptionsStubRequest.forContract;
 import static com.redhat.swatch.component.tests.utils.DateUtils.assertDatesAreEqual;
 import static com.redhat.swatch.component.tests.utils.Topics.IT_PRODUCT_SYNC;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -34,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.redhat.swatch.component.tests.api.TestPlanName;
 import com.redhat.swatch.component.tests.utils.AwaitilityUtils;
 import com.redhat.swatch.configuration.registry.MetricId;
-import com.redhat.swatch.contract.test.model.ContractResponse;
 import com.redhat.swatch.contract.test.model.SubscriptionDeleteReason;
 import domain.BillingProvider;
 import domain.Contract;
@@ -89,7 +85,7 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
   @TestPlanName("contracts-update-TC003")
   @Test
   void shouldReplaceContractWhenStartDateChanges() {
-    // Given: An initial contract created via internal API with specific dates
+    // Given: An initial contract created through a Partner Gateway message
     OffsetDateTime initialStartDate = OffsetDateTime.parse("2024-01-01T00:00:00Z");
     OffsetDateTime initialEndDate = OffsetDateTime.parse("2024-12-31T23:59:59Z");
     Contract initialContract =
@@ -107,7 +103,7 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
     OffsetDateTime updatedEndDate = OffsetDateTime.parse("2025-01-31T23:59:59Z");
     Contract updatedContract =
         initialContract.toBuilder().startDate(updatedStartDate).endDate(updatedEndDate).build();
-    whenContractIsUpdatedViaApi(updatedContract);
+    whenContractIsUpdatedViaMessage(updatedContract);
 
     // Then: Old contract is deleted, new contract created with different UUID
     thenContractWasReplaced(initialUuid, initialContract, updatedContract);
@@ -118,7 +114,7 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
   @TestPlanName("contracts-update-TC004")
   @Test
   void shouldUpdateContractEndDateForRenewal() {
-    // Given: An initial contract created via internal API with specific dates
+    // Given: An initial contract created through a Partner Gateway message
     OffsetDateTime startDate = OffsetDateTime.parse("2024-01-01T00:00:00Z");
     OffsetDateTime initialEndDate = OffsetDateTime.parse("2024-12-31T23:59:59Z");
     Contract initialContract =
@@ -134,7 +130,7 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
     // contract
     OffsetDateTime renewalEndDate = OffsetDateTime.parse("2025-12-31T23:59:59Z");
     Contract renewedContract = initialContract.toBuilder().endDate(renewalEndDate).build();
-    whenContractIsUpdatedViaApiExpectingUpdate(renewedContract);
+    whenContractIsUpdatedViaMessage(renewedContract);
 
     // Then: The existing contract is updated (UUID remains the same)
     var contracts = service.getContractsByOrgId(orgId);
@@ -176,7 +172,7 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
             .subscriptionMeasurements(
                 Map.of(CORES, CORES_CAPACITY * 2, INSTANCE_HOURS, INSTANCE_HOURS_CAPACITY * 2))
             .build();
-    whenContractIsUpdatedViaApiExpectingUpdate(upgradedContract);
+    whenContractIsUpdatedViaMessage(upgradedContract);
 
     // Then: Existing contract found and updated with new metric values
     var contracts = service.getContractsByOrgId(orgId);
@@ -209,7 +205,7 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
             .subscriptionMeasurements(
                 Map.of(CORES, CORES_CAPACITY, INSTANCE_HOURS, INSTANCE_HOURS_CAPACITY))
             .build();
-    whenContractIsUpdatedViaApiExpectingUpdate(upgradedContract);
+    whenContractIsUpdatedViaMessage(upgradedContract);
 
     // Then: Contract now has metrics (upgraded from pure PAYG to PAYG with prepaid)
     var contracts = service.getContractsByOrgId(orgId);
@@ -238,7 +234,7 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
     // When: Submit entitlement with end_date set to current timestamp (termination)
     OffsetDateTime terminationTime = OffsetDateTime.now();
     Contract terminatedContract = initialContract.toBuilder().endDate(terminationTime).build();
-    whenContractIsUpdatedViaApiExpectingUpdate(terminatedContract);
+    whenContractIsUpdatedViaMessage(terminatedContract);
 
     // Then: Contract is terminated (end_date set to termination timestamp)
     var contracts = service.getContractsByOrgId(orgId);
@@ -276,7 +272,7 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
             .subscriptionMeasurements(
                 Map.of(CORES, CORES_CAPACITY, INSTANCE_HOURS, INSTANCE_HOURS_CAPACITY))
             .build();
-    whenContractIsUpdatedViaApiExpectingUpdate(updatedContract);
+    whenContractIsUpdatedViaMessage(updatedContract);
 
     // Then: Old metric remains, new metric added
     var contracts = service.getContractsByOrgId(orgId);
@@ -309,7 +305,7 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
     // When: Remove one metric (keep only Cores: 8, remove Instance-hours)
     Contract updatedContract =
         initialContract.toBuilder().subscriptionMeasurements(Map.of(CORES, CORES_CAPACITY)).build();
-    whenContractIsUpdatedViaApiExpectingUpdate(updatedContract);
+    whenContractIsUpdatedViaMessage(updatedContract);
 
     // Then: Specified metric removed, other metric remains
     var contracts = service.getContractsByOrgId(orgId);
@@ -342,7 +338,8 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
 
     // Then: Contract is created end-to-end
     service.logs().assertContains("New contract created");
-    var actual = thenContractIsCreated(contract);
+    thenContractIsCreated(contract);
+    var actual = service.getContracts(contract).getFirst();
     assertEquals(orgId, actual.getOrgId());
     assertEquals(contract.getSubscriptionNumber(), actual.getSubscriptionNumber());
     assertEquals(contract.getOffering().getSku(), actual.getSku());
@@ -400,8 +397,7 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
             .endDate(endDate)
             .build();
 
-    givenOfferingIsSynced(contract.getOffering());
-    whenContractIsCreatedViaApi(contract);
+    givenContractIsCreated(contract);
 
     return contract;
   }
@@ -412,23 +408,28 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
     wiremock.forSearchApi().stubGetSubscriptionBySubscriptionNumber(contract);
   }
 
-  private void whenContractIsUpdatedViaApi(Contract contract) {
-    Response response = service.createContract(contract);
-    assertThat("Updating contract should succeed", response.statusCode(), is(HttpStatus.SC_OK));
-  }
+  private void whenContractIsUpdatedViaMessage(Contract contract) {
+    wiremock.forPartnerAPI().stubPartnerSubscriptions(forContract(contract));
+    wiremock.forSearchApi().stubGetSubscriptionBySubscriptionNumber(contract);
+    kafkaBridge.asOfPartnerGateway().send(contract);
 
-  private void whenContractIsUpdatedViaApiExpectingUpdate(Contract contract) {
-    Response response = service.createContract(contract);
-    assertThat("Updating contract should succeed", response.statusCode(), is(HttpStatus.SC_OK));
-    var contractResponse = response.then().extract().as(ContractResponse.class);
-    assertEquals(
-        SUCCESS_MESSAGE,
-        contractResponse.getStatus().getStatus(),
-        "Status should be SUCCESS for successful operations");
-    assertEquals(
-        EXISTING_CONTRACTS_SYNCED_MESSAGE,
-        contractResponse.getStatus().getMessage(),
-        "Message should indicate existing contracts were synced");
+    AwaitilityUtils.untilAsserted(() -> {
+      var contracts = service.getContractsByOrgId(orgId);
+      assertEquals(1, contracts.size(), "Should have exactly one contract");
+      var actual = contracts.getFirst();
+      assertDatesAreEqual(contract.getStartDate(), actual.getStartDate());
+      assertDatesAreEqual(contract.getEndDate(), actual.getEndDate());
+
+      var product = contract.getProduct();
+      var expectedMetrics =
+          contract.getSubscriptionMeasurements().entrySet().stream()
+              .filter(entry -> product.getMetric(entry.getKey()) != null)
+              .toList();
+      assertEquals(expectedMetrics.size(), actual.getMetrics().size());
+      for (var entry : expectedMetrics) {
+        thenMetricShouldHaveValue(actual, entry.getKey(), entry.getValue());
+      }
+    });
   }
 
   private void thenContractWasReplaced(
@@ -523,10 +524,5 @@ public class ContractsUpdateComponentTest extends BaseContractComponentTest {
           response.statusCode(),
           "Offering should exist after product ingress event");
     });
-  }
-
-  private com.redhat.swatch.contract.test.model.Contract thenContractIsCreated(Contract contract) {
-    var contracts = AwaitilityUtils.until(() -> service.getContracts(contract), hasSize(1));
-    return contracts.iterator().next();
   }
 }

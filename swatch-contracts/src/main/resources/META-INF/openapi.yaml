@@ -102,25 +102,6 @@ paths:
         - test: []
         - service: []
       operationId: getContract
-    post:
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ContractRequest'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ContractResponse'
-          description: success
-        default:
-          $ref: '#/components/responses/ErrorResponse'
-      security:
-        - test: []
-      operationId: createContract
   /api/swatch-contracts/internal/rpc/sync/contracts/{org_id}:
     description: "Trigger a contract sync for a given Org ID"
     post:
@@ -1065,14 +1046,6 @@ components:
           type: string
         detail:
           type: string
-    ContractRequest:
-      description: ""
-      required:
-        - partner_entitlement
-      type: object
-      properties:
-        partner_entitlement:
-          $ref: '../../../../../clients/rh-partner-gateway-client/rh-partner-gateway-api-spec.yaml#/components/schemas/PartnerEntitlementV1'
     BillingAccountIdResponse:
       type: object
       properties:
@@ -1091,15 +1064,6 @@ components:
           type: string
         billing_account_id:
           type: string
-    ContractResponse:
-      required:
-        - status
-      type: object
-      properties:
-        status:
-          $ref: '#/components/schemas/StatusResponse'
-        contract:
-          $ref: '#/components/schemas/Contract'
     Contract:
       description: ""
       required:

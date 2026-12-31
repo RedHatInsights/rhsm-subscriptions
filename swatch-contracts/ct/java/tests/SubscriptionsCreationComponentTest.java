@@ -20,7 +20,6 @@
  */
 package tests;
 
-import static api.PartnerApiStubs.PartnerSubscriptionsStubRequest.forContract;
 import static com.redhat.swatch.component.tests.utils.DateUtils.assertDatesAreEqual;
 import static com.redhat.swatch.component.tests.utils.Topics.IT_SUBSCRIPTION_SYNC;
 import static domain.Contract.buildRosaContract;
@@ -34,12 +33,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.redhat.swatch.component.tests.api.TestPlanName;
 import com.redhat.swatch.component.tests.utils.AwaitilityUtils;
 import com.redhat.swatch.component.tests.utils.RandomUtils;
-import com.redhat.swatch.contract.test.model.ContractResponse;
 import domain.BillingProvider;
 import domain.Contract;
 import domain.Offering;
 import domain.Subscription;
-import io.restassured.response.Response;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Objects;
@@ -248,29 +245,18 @@ public class SubscriptionsCreationComponentTest extends BaseContractComponentTes
   @Test
   void shouldCreateSubscriptionWhenValidPaygContractIsReceived() {
     Contract contract = buildRosaContract(orgId, BillingProvider.AWS, Map.of(CORES, 10.0), sku);
-    wiremock.forProductAPI().stubOfferingData(contract.getOffering());
-    wiremock.forPartnerAPI().stubPartnerSubscriptions(forContract(contract));
-    Response sync = service.syncOffering(contract.getOffering().getSku());
-    assertThat("Sync offering should succeed", sync.statusCode(), is(HttpStatus.SC_OK));
+    givenContractIsCreated(contract);
 
-    // when create the valid PAYG contract
-    Response response = service.createContract(contract);
-
-    // assert the created contract
-    assertThat("Creating contract should succeed", response.statusCode(), is(HttpStatus.SC_OK));
-    var actual = response.then().extract().as(ContractResponse.class);
-    assertNotNull(actual.getContract());
-    var actualContract = actual.getContract();
+    var actualContract = service.getContractsByOrgId(orgId).getFirst();
     assertEquals(contract.getSubscriptionNumber(), actualContract.getSubscriptionNumber());
     assertEquals(contract.getOffering().getSku(), actualContract.getSku());
     assertDatesAreEqual(contract.getStartDate(), actualContract.getStartDate());
     assertDatesAreEqual(contract.getEndDate(), actualContract.getEndDate());
     assertEquals(contract.getOrgId(), actualContract.getOrgId());
     assertEquals(contract.getBillingProvider().toApiModel(), actualContract.getBillingProvider());
-    // assert is in the subscription table as well
-    var subscriptions = service.getSubscriptionsByOrgId(orgId);
-    assertEquals(1, subscriptions.size(), "Should have exactly one subscription");
-    assertSubscription(contract, subscriptions.get(0));
+
+    var actualSubscription = thenSubscriptionIsCreated(contract);
+    assertSubscription(contract, actualSubscription);
   }
 
   @TestPlanName("subscriptions-creation-TC010")

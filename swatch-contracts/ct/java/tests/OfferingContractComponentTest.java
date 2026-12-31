@@ -117,7 +117,7 @@ public class OfferingContractComponentTest extends BaseContractComponentTest {
   }
 
   private Contract givenRhelUnlimitedContract() {
-    String unlimitedOrgId = givenOrgIdWithSuffix("_unlimited");
+    String unlimitedOrgId = givenOrgId();
     Offering unlimitedOffering = Offering.buildRhelUnlimitedOffering(generateRandom());
 
     return Contract.builder()

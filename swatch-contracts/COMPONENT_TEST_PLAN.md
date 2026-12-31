@@ -56,8 +56,7 @@ Test cases should be testable locally and in an ephemeral environment.
   - Query contract via internal API: GET /internal/contracts?org_id=org123  
   - Verify contract exists with correct fields  
 - **Expected Result**:  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  
+  - The contract query returns HTTP 200 with the expected contract.
   - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)  
   - Validate  
   - `billing_provider`: "aws"  
@@ -75,8 +74,7 @@ Test cases should be testable locally and in an ephemeral environment.
   - Query contract via internal API: GET /internal/contracts?org_id=org123  
   - Verify contract exists with correct fields  
 - **Expected Result:**  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  
+  - The contract query returns HTTP 200 with the expected contract.
   - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)
 
 **contracts-creation-TC003 - Process a valid PAYG contract with one valid dimension for the Azure Marketplace**  
@@ -90,8 +88,7 @@ Test cases should be testable locally and in an ephemeral environment.
   - Query contract via internal API: GET /internal/contracts?org_id=org123  
   - Verify contract exists with correct fields  
 - **Expected Result**:  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  
+  - The contract query returns HTTP 200 with the expected contract.
   - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)
   - Validate
   - `billing_provider=azure`
@@ -109,8 +106,7 @@ Test cases should be testable locally and in an ephemeral environment.
   - Query contract via internal API: GET /internal/contracts?org_id=org123  
   - Verify contract exists with correct fields  
 - **Expected Result**:  
-  - HTTP 200 response
-  - Response contains status.status: "SUCCESS"
+  - The contract query returns HTTP 200 with the expected contract.
   - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)
   - Validate
   - `billing_provider=azure`
@@ -128,8 +124,7 @@ Test cases should be testable locally and in an ephemeral environment.
   - Query contract via internal API: GET /internal/contracts?org_id=org123  
   - Verify contract exists with correct fields  
 - **Expected Result**:  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  
+  - The contract query returns HTTP 200 with the expected contract.
   - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)  
   - Contract object contains multiple metrics/dimensions
 
@@ -144,118 +139,29 @@ Test cases should be testable locally and in an ephemeral environment.
   - Query contract via internal API: GET /internal/contracts?org_id=org123  
   - Verify the contract exists with the correct fields without the invalid metric.  
 - **Expected Result**:  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  
+  - The contract query returns HTTP 200 with the expected contract.
   - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)  
   - Contract object contains only valid metrics
 
-**contracts-creation-TC007 - Process contract message with missing required fields shouldn’t persist**  
-- **Description**: Verify validation errors are handled gracefully.  
+**contracts-creation-TC007 - Do not persist when subscription search finds no match**
+- **Description**: Verify a valid Partner Gateway message is not persisted when Subscription Search returns no matching subscription.
 - **Setup**:
-  - Kafka topic available  
-  - Prepare an invalid partner entitlement message with missing required fields.  
-- **Action**:  
-  - Publish message to Kafka topic with missing required fields  
-- **Verification**:  
-  - Check error response.  
-  - Query contract via internal API: GET /internal/contracts?org_id=org123  
-  - Ensure the contract was not created  
-- **Expected Result**:  
-  - HTTP 400 Bad Request  
-  - Error message indicates a missing required field
+  - Kafka topic available
+  - Prepare a valid Partner Gateway entitlement and configure Subscription Search to return no match.
+- **Action**: Publish the Partner Gateway message.
+- **Verification**: Query contracts for the org and check the service logs.
+- **Expected Result**:
+  - No contract is persisted.
+  - The service logs the missing subscription error.
 
-## Contract Creation via Internal API
-
-**contracts-creation-TC008** - **Create a valid PAYG contract with one valid dimension for AWS marketplace**  
-- **Description:** Verify that a contract can be successfully created with valid partner entitlement data, metrics, and subscription number.  
-- **Setup:** Ensure partner entitlement data, metrics, and subscription number are available.  
-- **Action:** POST to `/api/swatch-contracts/internal/contracts` with a valid `ContractRequest` payload including partner_entitlement, metrics, and subscription_number.
-- **Verification:** Check response status and returned contract object.  
-  - **Expected Result:**  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  
-  - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)  
-  - Validate  
-  - `billing_provider`: "aws"  
-  - `billing_provider_id` follows format: "{vendorProductCode};{awsCustomerId};{sellerAccountId}"  
-  - billing_account_id contains customerAwsAccountId
-
-**contracts-creation-TC009** - **Create a valid PURE PAYG contract (without dimensions) for AWS marketplace**  
-- **Description:** Verify that a contract can be successfully created with valid partner entitlement data, metrics, and subscription_number.
-- **Setup:** Ensure partner entitlement data, metrics, and subscription number are available.  
-- **Action:** POST to `/api/swatch-contracts/internal/contracts` with a valid `ContractRequest` payload including partner_entitlement, metrics, and subscription_number.  
-- **Verification:** Check response status and returned contract object.  
-- **Expected Result:**  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)
-
-**contracts-creation-TC010** - **Create a valid PAYG contract with one valid dimension for the Azure marketplace**  
-- **Description:** Verify that a contract can be successfully created with valid partner entitlement data, metrics, and subscription_number. 
-- **Setup:** Ensure partner entitlement data, metrics, and subscription number are available.  
-- **Action:** POST to `/api/swatch-contracts/internal/contracts` with a valid `ContractRequest` payload including partner_entitlement, metrics, and subscription_number.  
-- **Verification:** Check response status and returned contract object.  
-- **Expected Result:**  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  
-  - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)  
-  - Validate  
-  - `billing_provider`: "azure"  
-  - `billing_provider_id` follows Azure format  
-  - billing_account_id populated correctly
-
-**contracts-creation-TC011** - **Create a valid PURE PAYG contract (without dimensions) for the Azure marketplace**  
-- **Description:** Verify that a contract can be successfully created with valid partner entitlement data, metrics, and subscription number.  
-- **Setup:** Ensure partner entitlement data, metrics, and subscription number are available.  
-- **Action:** POST to `/api/swatch-contracts/internal/contracts` with a valid `ContractRequest` payload including partner_entitlement, metrics, and subscription_number.  
-- **Verification:** Check response status and returned contract object.  
-- **Expected Result:**  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  
-  - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)
-
-**contracts-creation-TC012** - **Create contract with multiple metrics/dimensions**  
-- **Description**: Verify contracts can store multiple metrics from partner entitlement dimensions.  
-- **Setup:** Prepare entitlement with multiple dimensions (e.g., cpu-hours, instance-hours).  
-- **Action:** POST contract with multiple dimensions in purchase.contracts[*].dimensions.  
-- **Verification:** Query created contract.  
-- **Expected Result:**  
-  - All metrics are stored  
-  - Each metric has a correct metric_id and value
-
-**contracts-creation-TC013** - **Create contract with multiple metrics/dimensions, but with an invalid one**  
-- **Description**: Verify contracts with multiple metrics/dimensions where one of those metrics is an invalid metric, and generate a valid contract with the valid metric.  
-- **Setup:** Prepare entitlement with multiple dimensions with one invalid (e.g., cpu-hours, ins-hours).  
-- **Action:** POST contract with multiple dimensions in purchase.contracts[*].dimensions.  
-- **Verification:** Query created contract.  
-- **Expected Result:**  
-  - Only valid metrics are stored  
-  - Each metric stored has a correct metric_id and value
-
-**contracts-creation-TC014** - **Create contract with missing required fields shouldn't persist**  
-- **Description:** Verify validation for missing required fields.  
-- **Setup:** Prepare incomplete contract request.  
-- **Action:** POST contract missing partner_entitlement.  
-- **Verification:** Check error response.  
-- **Expected Result:**  
-  - HTTP 400 Bad Request  
-  - Error message indicates a missing required field
-
-**contracts-creation-TC015** - **Process contract with invalid dimensions for unconfigured SKU**  
-- **Description:** Verify that contracts with invalid dimensions for SKUs without configured product tags are processed correctly by filtering invalid dimensions and logging the filtering action.  
-- **Setup:**  
-  - Ensure test SKU has no product tag configured in sku_product_tag table  
-  - Prepare contract request with invalid dimension that doesn't match any configured metric  
-- **Action:** POST contract containing invalid dimensions for unconfigured SKU  
-- **Verification:**  
-  - Query contract via internal API
-  - Check application logs for filtering information
-- **Expected Result:**  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  
-  - Contract created successfully with valid dimensions only  
-  - Invalid dimensions filtered out from contract  
-  - Info-level log entry indicates filtered dimensions for debugging purposes  
-  - System handles unconfigured SKUs with invalid dimensions gracefully without errors
+**contracts-creation-TC008 - Process contract with invalid dimensions for an unconfigured SKU**
+- **Description**: Verify that a Partner Gateway message creates a contract for an unconfigured SKU while filtering unsupported dimensions.
+- **Setup**: Ensure the offering has no configured product tags and prepare a contract message with dimensions.
+- **Action**: Publish the Partner Gateway contract message.
+- **Verification**: Query the contract through the internal GET API and inspect its metrics.
+- **Expected Result**:
+  - The contract is created successfully.
+  - Unsupported dimensions are filtered out and no metrics are persisted.
 
 ## Contract Retrieval
 
@@ -469,7 +375,7 @@ Component tests for GET `/api/swatch-contracts/internal/subscriptions/awsUsageCo
 **aws-usage-context-TC001** - **Get AWS usage context for an existing PAYG subscription**  
 - **Description:** Verify that `getAwsUsageContext` returns marketplace billing fields for an active AWS contract.  
 - **Setup:**  
-  - Sync offering and create an AWS ROSA contract via internal API for a known org  
+  - Sync the offering and create an AWS ROSA contract with a Partner Gateway message for a known org
   - Note `billing_provider_id` on the created contract (`{productCode};{customerId};{sellerAccountId}`)  
 - **Action:** GET `/api/swatch-contracts/internal/subscriptions/awsUsageContext` with `orgId`, `productId=rosa`, `date` (current), `sla=Premium`, `usage=Production`, `awsAccountId` matching the contract `billing_account_id`.  
 - **Verification:** Parse response body as `AwsUsageContext`.  
@@ -536,7 +442,7 @@ Component tests for GET `/api/swatch-contracts/internal/subscriptions/azureUsage
 **azure-usage-context-TC001** - **Get Azure usage context for an existing PAYG subscription**  
 - **Description:** Verify that `getAzureMarketplaceContext` returns marketplace billing fields for an active Azure contract.  
 - **Setup:**  
-  - Sync offering and create an Azure ROSA contract via internal API for a known org  
+  - Sync the offering and create an Azure ROSA contract with a Partner Gateway message for a known org
   - Note `billing_provider_id` on the created contract (`{azureResourceId};{planId};{offerId};…`)  
 - **Action:** GET `/api/swatch-contracts/internal/subscriptions/azureUsageContext` with `orgId`, `productId=rosa`, `date` (current), `sla=Premium`, `usage=Production`, `azureAccountId` matching the contract `billing_account_id`.  
 - **Verification:** Parse response body as `AzureUsageContext`.  
@@ -577,7 +483,6 @@ Component tests for GET `/api/swatch-contracts/internal/subscriptions/azureUsage
 - **Expected Result**:  
   - Initial contract created  
   - Second message updates existing contract  
-  - StatusResponse: "Existing contracts and subscriptions updated"  
   - End date updated to new value
 
 **contracts-update-TC002 - Process redundant contract message**  
@@ -587,20 +492,20 @@ Component tests for GET `/api/swatch-contracts/internal/subscriptions/azureUsage
 - **Verification**: Check the database for a single contract only  
 - **Expected Result**:  
   - First message creates a contract  
-  - Second message: StatusResponse "Redundant message ignored"  
+  - The second message is ignored as redundant
   - No duplicate contracts created
 
-## Contract Update via API
+## Contract Update via Partner Gateway Messages
 
 **contracts-update-TC003 - Replace contract when start_date changes**
 - **Description**: Verify that changing the contract start_date deletes the old contract and creates a new one (the service matches contracts by billing_provider_id + start_date, so changing start_date means it can't find the existing contract to update).
 - **Setup:**
-  - Create a contract with:
+  - Create an initial contract through a Partner Gateway message with:
   - `subscription_number`: "12585274"
   - `start_date`: "2024-01-01T00:00:00Z"
   - `end_date`: "2024-12-31T23:59:59Z"
   - Cores: 8
-- **Action:** Submit contract update with new start_date: "2024-02-01T00:00:00Z" and end_date: "2025-01-31T23:59:59Z"
+- **Action:** Publish an updated Partner Gateway message with start_date "2024-02-01T00:00:00Z" and end_date "2025-01-31T23:59:59Z"
 - **Verification:**
   - Query all contracts by `org_id`
   - Verify only 1 contract exists (old deleted, new created)
@@ -611,19 +516,18 @@ Component tests for GET `/api/swatch-contracts/internal/subscriptions/azureUsage
   - UUID is different from original (proves new contract created, not updated)
   - Only 1 contract exists for the org
   - Other fields unchanged on new contract (org_id, sku, metrics)
-  - Response status: "SUCCESS" (new contract created)
   - Log message: "Deleting contract that does not align to IT partner gateway"
   - Application logs contain `Subscription deleted` with `delete_reason=PARTNER_ENTITLEMENT_START_DATE_NOT_IN_GATEWAY` for the prior subscription segment
 
 **contracts-update-TC004 - Update contract end date (renewal)**  
 - **Description**: Verify updating the contract end date ( with a date in the future ) when the customer renews the subscription.  
 - **Setup:**  
-  - Create a contract with:   
+  - Create an initial contract through a Partner Gateway message with:
   - `subscription_number`: "12585274"  
   - `start_date`: "2024-01-01T00:00:00Z"  
   - `end_date`:  "2024-12-31T23:59:59Z"  
   - Cores: 8  
-- **Action:** Update the contract end-date with a date in the future ("2025-12-31T23:59:59Z") 
+- **Action:** Publish an updated Partner Gateway message with end-date "2025-12-31T23:59:59Z"
 - **Verification:**   
   - Query contract by `subscription_number` and verify changes  
   - Check end-date  
@@ -632,37 +536,32 @@ Component tests for GET `/api/swatch-contracts/internal/subscriptions/azureUsage
   - `end_date` updated from "2024-12-31T23:59:59Z" to "2025-12-31T23:59:59Z"  
   - UUID remains the same (no new contract created)  
   - Other fields unchanged (org_id, sku, metrics)  
-  - Response status: "EXISTING_CONTRACTS_SYNCED"
 
 **contracts-update-TC005 - Update contract metrics for Payg**   
 - **Description**: Verify updating contract metrics when the customer upgrades the tier.  
 - **Setup**:  
-  - Create a contract with Cores: 8, Instance-hours: 100  
-- **Action**: Submit updated entitlement with Cores: 16, Instance-hours: 200  
+  - Create a contract through a Partner Gateway message with Cores: 8, Instance-hours: 100
+- **Action**: Publish an updated Partner Gateway message with Cores: 16, Instance-hours: 200
 - **Expected Result**:  
   - Existing contract found and updated  
   - Cores metric updated: 8 → 16  
   - Instance-hours metric updated: 100 → 200  
-  - contract.status.message == "Existing contracts and subscriptions updated"  
-  - contract.status.status == "SUCCESS"
 
 **contracts-update-TC006 - Update contract metrics from pure payg(no metrics before) to payg(with metrics)**
 - **Description**: Verify upgrading from pure PAYG (no prepaid capacity) to PAYG with prepaid metrics when customer upgrades tier.
 - **Setup**:
-  - Create a pure PAYG contract with 0 metrics (create contract with invalid metric like SOCKETS for ROSA, which gets filtered out)
-- **Action**: Submit updated entitlement with valid metrics: Cores: 8, Instance-hours: 100
+  - Create a pure PAYG contract through a Partner Gateway message with 0 metrics (an unsupported metric is filtered out)
+- **Action**: Publish an updated Partner Gateway message with valid metrics: Cores: 8, Instance-hours: 100
 - **Expected Result**:
   - Existing contract found and updated
   - Metrics count updated: 0 → 2
   - New metrics added: Cores: 8, Instance-hours: 100
-  - contract.status.message == "Existing contracts and subscriptions updated"
-  - contract.status.status == "SUCCESS"
 
 **contracts-update-TC007 - Update contract - terminate (set end date)**  
 - **Description**: Verify terminating contract by setting end date to current time.  
 - **Setup**:  
-  - Create a contract with an end date in the future date  
-- **Action**: Submit entitlement with `end_date`: current timestamp  
+  - Create a contract through a Partner Gateway message with an end date in the future
+- **Action**: Publish an updated Partner Gateway message with `end_date` set to the current timestamp
 - **Expected** **Result**:  
   - `end_date` set to termination timestamp  
   - Contract becomes inactive  
@@ -671,26 +570,22 @@ Component tests for GET `/api/swatch-contracts/internal/subscriptions/azureUsage
 **contracts-update-TC008 - Update contract - add new metric**  
 - **Description:** Verify adding a new metric to an existing contract.  
 - **Setup**:  
-  - Create a contract with one metric.  
-- **Action**: Update the contract with another metric  
+  - Create a contract through a Partner Gateway message with one metric.
+- **Action**: Publish an updated Partner Gateway message with another metric.
 - **Expected** **Result**:  
   - Existing contract found and updated  
   - Old metric remains  
   - New metric added  
-  - contract.status.message == "Existing contracts and subscriptions updated"  
-  - contract.status.status == "SUCCESS"
 
 **contracts-update-TC009 - Update contract - remove metric**  
 - **Description**: Verify that a metric is removed from an existing contract.  
 - **Setup**:  
-  - Create a contract with multiple metrics.  
-- **Action**: Remove one metric from the contract.  
+  - Create a contract through a Partner Gateway message with multiple metrics.
+- **Action**: Publish an updated Partner Gateway message with one metric removed.
 - **Expected** **Result**:  
   - Existing contract found and updated  
   - The specified metric was removed from the contract  
   - The metric that was not removed from the contract remains unchanged  
-  - contract.status.message == "Existing contracts and subscriptions updated"  
-  - contract.status.status == "SUCCESS"
 
 **contracts-update-TC010 - Create contract after offering sync**
 - **Description**: Verify an offering update event syncs the offering and a subsequent partner entitlement event creates the contract, without using the offering sync HTTP API.
@@ -713,8 +608,8 @@ Component tests for GET `/api/swatch-contracts/internal/subscriptions/azureUsage
 **contracts-update-TC011 - Replace contract and subscription dates after subscription sync**
 - **Description**: Verify org subscription reconciliation of an AWS ROSA entitlement with changed start and end dates replaces the old contract and subscription segment, persisting the new dates.
 - **Setup**:
-  - Stub Product API for an AWS ROSA offering (Cores: 8) and sync the offering. Do not stub Partner Gateway yet.
-  - Create the contract via the internal API with `start_date` = start of today minus 30 days and `end_date` = start of today plus 5 days.
+  - Stub Product API for an AWS ROSA offering (Cores: 8) and sync the offering.
+  - Stub Partner Gateway and Subscription Search for an entitlement with `start_date` = start of today minus 30 days and `end_date` = start of today plus 5 days; publish the message to create the initial contract.
   - Record the contract UUID.
   - Verify exactly one persisted subscription exists with those original dates and the same subscription number.
   - Stub Partner Gateway's contract query (AWS customer account + vendor product code), Subscription Search by org, and Search by subscription number with the same entitlement and subscription identifiers, but `start_date` = start of today minus 1 day and `end_date` = start of today plus 10 days.
@@ -1231,19 +1126,16 @@ This section verifies the automatic contract termination behavior when contracts
   - Info log indicates subscription was consumed: "IT Subscription message consumed: source=kafka"
   - No `NullPointerException` or validation errors logged
 
-## Subscription Management via API
+## Subscription Management
 
-**subscriptions-creation-TC009** - **Create a valid PAYG contract and verify the Contract/Subscription table**  
-- **Description:** Verify the contract/subscription after a contract/subscription creation.  
-- **Setup:** Ensure partner entitlement data, metrics, and subscription number are available.  
-- **Action:** POST to `/api/swatch-contracts/internal/contracts`   
-- **Verification:** Check response status and returned contract/subscription object.  
-- **Expected Result:**  
-  - HTTP 200 response  
-  - Response contains status.status: "SUCCESS"  
-  - Contract object contains all expected fields (uuid, `subscription_number`, sku, `start_date`, `end_date`, org_id, `billing_provider`, etc.)  
-  - Validate  
-  - Contract/subscription table.
+**subscriptions-creation-TC009** - **Create a valid PAYG contract and subscription**
+- **Description:** Verify that a Partner Gateway message creates the contract and its corresponding subscription.
+- **Setup:** Ensure partner entitlement data, metrics, and subscription number are available; stub Partner API and Subscription Search.
+- **Action:** Publish a Partner Gateway contract message.
+- **Verification:** Query the contract and subscription records.
+- **Expected Result:**
+  - Contract and subscription records are persisted.
+  - Their organization, subscription number, SKU, dates, and billing provider match the entitlement.
 
 **subscriptions-creation-TC010** - **Save subscriptions PAYG**  
 - **Description:** Verify subscription saving when enabled.  
@@ -1804,7 +1696,9 @@ This section verifies the automatic contract termination behavior when contracts
   - Stub Search API to return no subscription for the subscription number
   - Sync offering
 - **Action**: Produce a valid `PartnerEntitlementContract` JSON message to Kafka
-- **Verification**: Poll contracts for the test org via internal API
+- **Verification**:
+  - Wait for the missing-subscription error log.
+  - Poll contracts for the test org via internal API.
 - **Expected Result**: Zero contracts created for the test org
 
 **partner-gateway-kafka-TC007 - Partner API unavailable (503) during Kafka contract enrichment**
@@ -1814,6 +1708,7 @@ This section verifies the automatic contract termination behavior when contracts
   - Stub Partner API to return 503
 - **Action**: Produce a valid `PartnerEntitlementContract` JSON message to Kafka
 - **Verification**:
+  - Wait for the Partner API failure log.
   - Poll contracts for the test org via internal API
   - Check service health endpoint
 - **Expected Result**:

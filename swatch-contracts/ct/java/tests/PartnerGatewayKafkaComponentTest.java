@@ -132,6 +132,7 @@ public class PartnerGatewayKafkaComponentTest extends BaseContractComponentTest 
 
     kafkaBridge.asOfPartnerGateway().send(contract);
 
+    service.logs().assertContains("Error fetching subscription for contract");
     thenNoContractCreated();
   }
 
@@ -148,6 +149,7 @@ public class PartnerGatewayKafkaComponentTest extends BaseContractComponentTest 
 
     kafkaBridge.asOfPartnerGateway().send(contract);
 
+    service.logs().assertContains("Partner API failure");
     thenNoContractCreated();
     assertTrue(service.isRunning(), "Service health checks should all be UP");
   }
@@ -165,7 +167,7 @@ public class PartnerGatewayKafkaComponentTest extends BaseContractComponentTest 
     assertThat("Sync offering should succeed", sync.statusCode(), is(HttpStatus.SC_OK));
 
     kafkaBridge.asOfPartnerGateway().send(contract);
-    AwaitilityUtils.until(() -> service.getContracts(contract).size(), is(1));
+    thenContractIsCreated(contract);
 
     kafkaBridge.asOfPartnerGateway().send(contract);
 
@@ -207,8 +209,10 @@ public class PartnerGatewayKafkaComponentTest extends BaseContractComponentTest 
 
     kafkaBridge.asOfPartnerGateway().send(contract);
 
-    AwaitilityUtils.until(() -> service.getContractsByOrgId(orgId).size(), is(1));
-    var actual = service.getContractsByOrgId(orgId).getFirst();
+    thenContractIsCreated(contract);
+    var matchingContracts = service.getContracts(contract);
+    assertEquals(1, matchingContracts.size(), "Expected exactly one matching contract");
+    var actual = matchingContracts.getFirst();
     assertNotNull(actual.getUuid(), "Contract should be created");
     assertEquals(orgId, actual.getOrgId());
     verifyAwsBillingProviderId(contract, actual);
@@ -244,7 +248,7 @@ public class PartnerGatewayKafkaComponentTest extends BaseContractComponentTest 
 
     kafkaBridge.asOfPartnerGateway().send(contract);
 
-    AwaitilityUtils.until(() -> service.getContracts(contract).size(), is(1));
+    thenContractIsCreated(contract);
     return contract;
   }
 

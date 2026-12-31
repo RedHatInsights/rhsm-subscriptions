@@ -22,15 +22,11 @@ package tests;
 
 import static api.PartnerApiStubs.PartnerSubscriptionsStubRequest.forContract;
 import static domain.Contract.buildRosaContract;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.redhat.swatch.component.tests.api.TestPlanName;
 import com.redhat.swatch.component.tests.utils.AwaitilityUtils;
 import com.redhat.swatch.configuration.registry.MetricId;
-import com.redhat.swatch.contract.test.model.ContractRequest;
 import domain.BillingProvider;
 import domain.Contract;
 import domain.Offering;
@@ -43,49 +39,6 @@ public class ContractCreationComponentTest extends BaseContractComponentTest {
 
   private static final double DEFAULT_CAPACITY = 10.0;
   private static final double INSTANCE_HOURS_CAPACITY = 18.0;
-
-  @Test
-  void shouldCreatePrepaidRosaContract_whenAllDataIsValid() {
-    // The metric Cores is valid for the rosa product
-    Contract contractData =
-        buildRosaContract(orgId, BillingProvider.AWS, Map.of(CORES, DEFAULT_CAPACITY));
-    givenContractIsCreated(contractData);
-
-    // Retrieve and verify contract
-    var getContractsResponse = service.getContracts(contractData);
-
-    assertEquals(1, getContractsResponse.size());
-    var actualContract = getContractsResponse.getFirst();
-    assertEquals(orgId, actualContract.getOrgId());
-    assertEquals(contractData.getSubscriptionNumber(), actualContract.getSubscriptionNumber());
-    assertEquals(contractData.getBillingAccountId(), actualContract.getBillingAccountId());
-    assertEquals(contractData.getOffering().getSku(), actualContract.getSku());
-    assertNotNull(actualContract.getMetrics());
-    assertEquals(1, actualContract.getMetrics().size());
-  }
-
-  /** Verify pure pay-as-you-go ROSA contract is created when all dimensions are incorrect. */
-  @Test
-  void shouldCreatePurePaygRosaContract_whenAllDimensionsAreIncorrect() {
-    // The metric Sockets is NOT valid for the rosa product, so it should be ignored
-    Contract contractData =
-        buildRosaContract(orgId, BillingProvider.AWS, Map.of(SOCKETS, DEFAULT_CAPACITY));
-    givenContractIsCreated(contractData);
-
-    // Retrieve and verify contract
-    var getContractsResponse = service.getContracts(contractData);
-
-    // Having metrics size as zero is what is indicating that this is pure paygo because there are
-    // no valid prepaid metric amounts
-    assertEquals(1, getContractsResponse.size());
-    var actualContract = getContractsResponse.getFirst();
-    assertEquals(orgId, actualContract.getOrgId());
-    assertEquals(contractData.getSubscriptionNumber(), actualContract.getSubscriptionNumber());
-    assertEquals(contractData.getBillingAccountId(), actualContract.getBillingAccountId());
-    assertEquals(contractData.getOffering().getSku(), actualContract.getSku());
-    assertNotNull(actualContract.getMetrics());
-    assertEquals(0, actualContract.getMetrics().size());
-  }
 
   @TestPlanName("contracts-creation-TC001")
   @Test
@@ -203,7 +156,7 @@ public class ContractCreationComponentTest extends BaseContractComponentTest {
 
   @TestPlanName("contracts-creation-TC007")
   @Test
-  void shouldNotPersistContractWhenRequiredFieldsAreMissing() {
+  void shouldNotPersistContractWhenSubscriptionIsMissing() {
     // Given: A valid contract that we'll send with a missing subscription in search API
     // This simulates a scenario where required subscription data is not found
     Contract contract =
@@ -214,7 +167,7 @@ public class ContractCreationComponentTest extends BaseContractComponentTest {
     wiremock.forSearchApi().stubSearchApiNotFound(contract.getSubscriptionNumber());
 
     Response sync = service.syncOffering(contract.getOffering().getSku());
-    assertThat("Sync offering should succeed", sync.statusCode(), is(HttpStatus.SC_OK));
+    assertEquals(HttpStatus.SC_OK, sync.statusCode(), "Offering sync failed");
 
     // When: Publish message to Kafka topic without subscription data
     kafkaBridge.asOfPartnerGateway().send(contract);
@@ -234,120 +187,7 @@ public class ContractCreationComponentTest extends BaseContractComponentTest {
 
   @TestPlanName("contracts-creation-TC008")
   @Test
-  void shouldCreateValidPaygContractWithOneDimensionForAwsViaApi() {
-    // Given: A valid AWS PAYG contract with one valid dimension (Cores)
-    Contract contract =
-        givenRosaContractWithMetrics(BillingProvider.AWS, Map.of(CORES, DEFAULT_CAPACITY));
-    // When: POST contract via internal API
-    whenContractIsCreatedViaApi(contract);
-    // Then: Contract is created with AWS billing provider and 1 metric (Cores)
-    var actual = service.getContracts(contract).getFirst();
-    verifyCommonContractFields(contract, actual);
-    verifyAwsBillingProviderId(contract, actual);
-    assertEquals(1, actual.getMetrics().size(), "Should have exactly 1 metric (Cores)");
-    verifyMetric(actual, contract.getProduct().getMetric(CORES), DEFAULT_CAPACITY);
-  }
-
-  @TestPlanName("contracts-creation-TC009")
-  @Test
-  void shouldCreateValidPurePaygContractWithoutDimensionsForAwsViaApi() {
-    // Given: An AWS contract without dimensions
-    Contract contract = givenRosaContractWithMetrics(BillingProvider.AWS, Map.of());
-    // When: POST contract via internal API
-    whenContractIsCreatedViaApi(contract);
-    // Then: Contract is created as pure PAYG with 0 metrics (invalid dimensions filtered out)
-    var actual = service.getContracts(contract).getFirst();
-    verifyCommonContractFields(contract, actual);
-    verifyAwsBillingProviderId(contract, actual);
-    assertEquals(0, actual.getMetrics().size(), "Pure PAYG contract should have 0 metrics");
-  }
-
-  @TestPlanName("contracts-creation-TC010")
-  @Test
-  void shouldCreateValidPaygContractWithOneDimensionForAzureViaApi() {
-    // Given: A valid Azure PAYG contract with one valid dimension (Cores)
-    Contract contract =
-        givenRosaContractWithMetrics(BillingProvider.AZURE, Map.of(CORES, DEFAULT_CAPACITY));
-    // When: POST contract via internal API
-    whenContractIsCreatedViaApi(contract);
-    // Then: Contract is created with Azure billing provider and 1 metric (Cores)
-    var actual = service.getContractsByOrgId(orgId).getFirst();
-    verifyAzureBillingProviderId(contract, actual);
-    assertEquals(1, actual.getMetrics().size(), "Should have exactly 1 metric (Cores)");
-    verifyMetric(actual, contract.getProduct().getMetric(CORES), DEFAULT_CAPACITY);
-  }
-
-  @TestPlanName("contracts-creation-TC011")
-  @Test
-  void shouldCreateValidPurePaygContractWithoutDimensionsForAzureViaApi() {
-    // Given: An Azure contract without dimensions
-    Contract contract = givenRosaContractWithMetrics(BillingProvider.AZURE, Map.of());
-    // When: POST contract via internal API
-    whenContractIsCreatedViaApi(contract);
-    // Then: Contract is created as pure PAYG with 0 metrics (invalid dimensions filtered out)
-    var actual = service.getContractsByOrgId(orgId).getFirst();
-    verifyAzureBillingProviderId(contract, actual);
-    assertEquals(0, actual.getMetrics().size(), "Pure PAYG contract should have 0 metrics");
-  }
-
-  @TestPlanName("contracts-creation-TC012")
-  @Test
-  void shouldCreateContractWithMultipleMetricsViaApi() {
-    // Given: A contract with multiple valid dimensions (Cores and Instance-hours)
-    Contract contract =
-        givenRosaContractWithMetrics(
-            BillingProvider.AWS,
-            Map.of(CORES, DEFAULT_CAPACITY, INSTANCE_HOURS, INSTANCE_HOURS_CAPACITY));
-    // When: POST contract via internal API
-    whenContractIsCreatedViaApi(contract);
-    // Then: Contract is created with both metrics stored correctly
-    var actual = service.getContracts(contract).getFirst();
-    verifyCommonContractFields(contract, actual);
-    assertEquals(2, actual.getMetrics().size(), "Should have 2 metrics (Cores and Instance-hours)");
-    verifyMetric(actual, contract.getProduct().getMetric(CORES), DEFAULT_CAPACITY);
-    verifyMetric(actual, contract.getProduct().getMetric(INSTANCE_HOURS), INSTANCE_HOURS_CAPACITY);
-  }
-
-  @TestPlanName("contracts-creation-TC013")
-  @Test
-  void shouldCreateContractWithMultipleMetricsIncludingInvalidOneViaApi() {
-    // Given: A contract with one valid (Cores) and one invalid (Sockets) dimension
-    Contract contract =
-        givenRosaContractWithMetrics(
-            BillingProvider.AWS, Map.of(CORES, DEFAULT_CAPACITY, SOCKETS, DEFAULT_CAPACITY));
-    // When: POST contract via internal API
-    whenContractIsCreatedViaApi(contract);
-    // Then: Only the valid metric (Cores) is stored, invalid (Sockets) is filtered out
-    var actual = service.getContracts(contract).getFirst();
-    verifyCommonContractFields(contract, actual);
-    assertEquals(
-        1,
-        actual.getMetrics().size(),
-        "Should have only 1 valid metric (Cores), invalid (Sockets) filtered out");
-    verifyMetric(actual, contract.getProduct().getMetric(CORES), DEFAULT_CAPACITY);
-  }
-
-  @TestPlanName("contracts-creation-TC014")
-  @Test
-  void shouldNotPersistContractWhenRequiredFieldsAreMissingViaApi() {
-    // Given: An incomplete contract request with no partner_entitlement
-    ContractRequest incompleteRequest = new ContractRequest();
-    // When: POST incomplete contract via internal API
-    Response response = service.createContract(incompleteRequest);
-    // Then: HTTP 400 Bad Request and no contract persisted
-    assertEquals(
-        HttpStatus.SC_BAD_REQUEST,
-        response.statusCode(),
-        "Missing required fields should return 400 Bad Request");
-    assertEquals(
-        0,
-        service.getContractsByOrgId(orgId).size(),
-        "No contract should be persisted for the org");
-  }
-
-  @TestPlanName("contracts-creation-TC015")
-  @Test
-  void shouldFilterInvalidDimensionsForUnconfiguredSkuViaApi() {
+  void shouldFilterInvalidDimensionsForUnconfiguredSku() {
     // Given: A contract with an unconfigured SKU (no product tags) and invalid dimensions
     String unconfiguredSku = "UNCONFIGURED_" + orgId;
     Offering unconfiguredOffering = Offering.buildUnconfiguredOffering(unconfiguredSku);
@@ -355,12 +195,8 @@ public class ContractCreationComponentTest extends BaseContractComponentTest {
         buildRosaContract(orgId, BillingProvider.AWS, Map.of(CORES, DEFAULT_CAPACITY)).toBuilder()
             .offering(unconfiguredOffering)
             .build();
-    wiremock.forProductAPI().stubOfferingData(unconfiguredOffering);
-    wiremock.forPartnerAPI().stubPartnerSubscriptions(forContract(contract));
-    Response sync = service.syncOffering(unconfiguredSku);
-    assertEquals(HttpStatus.SC_OK, sync.statusCode(), "Sync offering should succeed");
-    // When: POST contract via internal API
-    whenContractIsCreatedViaApi(contract);
+    givenContractIsCreated(contract);
+
     // Then: Contract is created but all dimensions are filtered out for unconfigured SKU
     var contracts = service.getContractsByOrgId(orgId);
     assertEquals(1, contracts.size(), "Contract should be created");
@@ -370,29 +206,10 @@ public class ContractCreationComponentTest extends BaseContractComponentTest {
         "All dimensions should be filtered out for unconfigured SKU");
   }
 
-  private Contract givenRosaContractWithMetrics(
-      BillingProvider provider, Map<MetricId, Double> metrics) {
-    Contract contract = buildRosaContract(orgId, provider, metrics);
-    givenOfferingIsSynced(contract.getOffering());
-    wiremock.forPartnerAPI().stubPartnerSubscriptions(forContract(contract));
-    return contract;
-  }
-
   private Contract givenContractCreatedViaMessageBroker(
       BillingProvider provider, Map<MetricId, Double> metrics) {
     Contract contract = buildRosaContract(orgId, provider, metrics);
-    wiremock.forProductAPI().stubOfferingData(contract.getOffering());
-    wiremock.forPartnerAPI().stubPartnerSubscriptions(forContract(contract));
-    wiremock.forSearchApi().stubGetSubscriptionBySubscriptionNumber(contract);
-
-    Response sync = service.syncOffering(contract.getOffering().getSku());
-    assertThat("Sync offering should succeed", sync.statusCode(), is(HttpStatus.SC_OK));
-
-    kafkaBridge.asOfPartnerGateway().send(contract);
-
-    // Wait for contract to be processed - getContracts() validates HTTP 200 internally
-    AwaitilityUtils.until(() -> service.getContracts(contract).size(), is(1));
-
+    givenContractIsCreated(contract);
     return contract;
   }
 }
